@@ -791,8 +791,18 @@ function karyawanDetail_(ctx, p) {
   return { karyawan: o, mcu: mcu, followup: fu };
 }
 
+/* NoID disimpan seragam: huruf besar, tanpa spasi ("z 12345" → "Z12345").
+   Bila NoID lama di Sheets tertulis lain (mis. "Z 12345"), NoID itu yang dipakai agar tidak tercatat dua kali. */
+function normNoid_(s) { return String(s == null ? '' : s).trim().replace(/\.0$/, '').toUpperCase().replace(/\s+/g, ''); }
+function noidTerdaftar_(s) {
+  var n = normNoid_(s); if (!n) return '';
+  if (DB.get('Karyawan', n)) return n;
+  var k = DB.all('Karyawan').filter(function (x) { return normNoid_(x.NoID) === n; })[0];
+  return k ? k.NoID : n;
+}
+
 function karyawanSimpan_(ctx, p) {
-  var d = p.data || {}, noid = teks_(d.NoID, 40);
+  var d = p.data || {}, noid = normNoid_(teks_(d.NoID, 40));
   wajib_(noid || p.baru, 'NoID wajib diisi.', { NoID: 'Wajib diisi' });
   wajib_(!noid || !noidSementara_(noid) || !p.baru, 'Awalan BARU- dipakai untuk NoID sementara buatan sistem. Kosongkan NoID bila belum ada.', { NoID: 'Kosongkan bila belum ada' });
   wajib_(teks_(d.Nama), 'Nama wajib diisi.', { Nama: 'Wajib diisi' });
@@ -802,6 +812,7 @@ function karyawanSimpan_(ctx, p) {
   wajib_(!ea || /^[^@\s]+@[^@\s]+$/.test(ea), 'Email atasan tidak valid.', { EmailAtasan: 'Format email tidak valid' });
   return kunci_(function () {
     if (!noid) noid = noidSementaraBaru_();                       // karyawan baru belum punya NoID → nomor sementara
+    else noid = noidTerdaftar_(noid);
     var ada = DB.get('Karyawan', noid);
     if (p.baru && ada) throw galat_('VALIDATION', 'NoID ' + noid + ' sudah terdaftar atas nama ' + ada.Nama + '.', { NoID: 'Sudah terdaftar' });
     var row = {
@@ -822,15 +833,15 @@ function noidSementaraBaru_() { return nomorBaru_('BARU', hariIniStr_().slice(0,
 
 /* Ganti NoID (biasanya NoID sementara → NoID asli). Riwayat MCU & dokumen ikut pindah; follow-up terhubung lewat IDMCU. */
 function karyawanGantiNoID_(ctx, p) {
-  var lama = teks_(p.lama, 40), baru = teks_(p.baru, 40);
+  var lama = teks_(p.lama, 40), baru = normNoid_(teks_(p.baru, 40));
   wajib_(lama && baru, 'NoID lama dan baru wajib diisi.', { baru: 'Wajib diisi' });
   wajib_(lama !== baru, 'NoID baru sama dengan NoID lama.', { baru: 'Sama dengan NoID lama' });
   wajib_(!noidSementara_(baru), 'NoID baru tidak boleh berawalan BARU-.', { baru: 'Isi NoID asli dari HR' });
   return kunci_(function () {
     var k = DB.get('Karyawan', lama);
     if (!k) throw galat_('NOT_FOUND', 'Karyawan ' + lama + ' tidak ditemukan.');
-    var bentrok = DB.get('Karyawan', baru);
-    if (bentrok) throw galat_('VALIDATION', 'NoID ' + baru + ' sudah dipakai ' + bentrok.Nama + '.', { baru: 'Sudah terdaftar' });
+    var bentrok = DB.get('Karyawan', noidTerdaftar_(baru));
+    if (bentrok && bentrok.NoID !== lama) throw galat_('VALIDATION', 'NoID ' + baru + ' sudah dipakai ' + bentrok.Nama + '.', { baru: 'Sudah terdaftar' });
     DB.update('Karyawan', lama, { NoID: baru, DiubahPada: sekarangStr_() });
     muatTabel_('Karyawan').idx = null;                              // kunci berubah → indeks dibangun ulang
     var nMcu = 0, nDok = 0;
@@ -1494,7 +1505,7 @@ function kategoriFu_(teks, daftar) {
 
 /* Satu baris mentah (dari peramban) → { kar, mcu, fu[], galat{}, peringatan[] } */
 function olahBarisImpor_(x, master) {
-  var noid = String(x.NoID == null ? '' : x.NoID).trim().replace(/\.0$/, '');
+  var noid = noidTerdaftar_(x.NoID);
   var galat = {}, peringatan = [];
   if (!noid || !/\d/.test(noid)) galat.NoID = 'NoID kosong/tidak valid ("' + noid + '")';
   var nama = String(x.Nama == null ? '' : x.Nama).trim();
@@ -1532,13 +1543,16 @@ function olahBarisImpor_(x, master) {
 
 /* Baris tanpa NoID tapi bernama → NoID sementara. Nama yang sama dipetakan ke NoID sementara yang sama,
  * sehingga impor ulang tetap tidak membuat data ganda. */
-function petaSementara_() { var o = {}; DB.all('Karyawan').forEach(function (k) { if (noidSementara_(k.NoID) && k.Nama) o[normNama_(k.Nama)] = k.NoID; }); return o; }
+/* Peta nama (+ tanggal lahir) → NoID sementara. Nama kembar dibedakan lewat tanggal lahir, agar dua orang berbeda tidak digabung. */
+function kunciSementara_(nama, lahir) { return normNama_(nama) + '|' + (normTgl_(lahir) || ''); }
+function petaSementara_() { var o = {}; DB.all('Karyawan').forEach(function (k) { if (noidSementara_(k.NoID) && k.Nama) o[kunciSementara_(k.Nama, k.TglLahir)] = k.NoID; }); return o; }
 function normNama_(s) { return String(s == null ? '' : s).trim().toLowerCase().replace(/\s+/g, ' '); }
 function isiNoIdSementara_(x, peta, buat) {
-  var noid = String(x.NoID == null ? '' : x.NoID).trim().replace(/\.0$/, ''), nama = normNama_(x.Nama);
+  var noid = normNoid_(x.NoID), nama = normNama_(x.Nama);
   if ((noid && /\d/.test(noid)) || !nama) return false;
-  if (!peta[nama]) peta[nama] = buat();
-  x.NoID = peta[nama];
+  var kunci = kunciSementara_(x.Nama, x.TglLahir);
+  if (!peta[kunci]) peta[kunci] = buat();
+  x.NoID = peta[kunci];
   return true;
 }
 
@@ -2265,7 +2279,7 @@ function uraiHasilMcu_(teks) {
     if (/(mantoux|tuberkulin|tuberculin)/.test(t)) { s = kepalaTabel(i) ? '' : sesudah(i, /(mantoux( test)?|tuberkulin|tuberculin)/i).toLowerCase(); if (/negatif|negative/.test(s)) isi('MantouxTest', 'Negatif', b); else if (/positif|positive/.test(s)) isi('MantouxTest', 'Positif', b); }
     if (/(logam berat|timbal|\bpb\b|kromium|\bcr\b|heavy metal)/.test(t)) { s = sesudah(i, /(logam berat|heavy metal)/i).toLowerCase(); if (/abnormal|tinggi|meningkat/.test(s)) isi('LogamBerat', 'Abnormal', b); else if (/normal|batas/.test(s)) isi('LogamBerat', 'Dalam Batas Normal', b); }
     /* Tanggal pemeriksaan */
-    if (/(tanggal|tgl|date)\s*(pemeriksaan|periksa|mcu|of exam|examination|kunjungan)?/.test(t) && nilai.TglMCU === undefined) { var tg = tglOcr_(b) || tglOcr_(baris[i + 1] || ''); if (tg) isi('TglMCU', tg, b); }
+    if (!/lahir|birth|\bdob\b/.test(t) && /(tanggal|tgl|date)\s*(pemeriksaan|periksa|mcu|of exam|examination|kunjungan)?/.test(t) && nilai.TglMCU === undefined) { var tg = tglOcr_(b) || tglOcr_(baris[i + 1] || ''); if (tg) isi('TglMCU', tg, b); }
   });
 
   /* Tabel lab yang dipecah per kolom oleh OCR (label dulu, nilainya beberapa baris kemudian):
@@ -2322,18 +2336,18 @@ function hasilNormal_(s) {
   return null;
 }
 
-function tglOcr_(s) {
-  s = String(s || '');
+function tglOcr_(s, lahir) {               // lahir=true: izinkan tahun 1930–2099 (tanggal lahir)
+  s = String(s || ''); var minY = lahir ? 1930 : 2000;
   var m = s.match(/\b(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4}|\d{2})\b/);
-  if (m) { var y = m[3].length === 2 ? 2000 + +m[3] : +m[3]; return tglValid_(y, +m[2], +m[1]); }
+  if (m) { var y = m[3].length === 2 ? (lahir && +m[3] > new Date().getFullYear() % 100 ? 1900 : 2000) + +m[3] : +m[3]; return tglValid_(y, +m[2], +m[1], minY); }
   m = s.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
-  if (m) return tglValid_(+m[1], +m[2], +m[3]);
+  if (m) return tglValid_(+m[1], +m[2], +m[3], minY);
   m = s.match(/\b(\d{1,2})\s*[\-\s]\s*([A-Za-z]{3,9})\.?\s*[\-\s]\s*(\d{4})\b/);
-  if (m && BULAN_OCR_[m[2].toLowerCase()]) return tglValid_(+m[3], BULAN_OCR_[m[2].toLowerCase()], +m[1]);
+  if (m && BULAN_OCR_[m[2].toLowerCase()]) return tglValid_(+m[3], BULAN_OCR_[m[2].toLowerCase()], +m[1], minY);
   return null;
 }
-function tglValid_(y, mo, d) {
-  if (y < 2000 || y > 2100 || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+function tglValid_(y, mo, d, minY) {
+  if (y < (minY || 2000) || y > 2100 || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
   var p = function (n) { return (n < 10 ? '0' : '') + n; };
   return y + '-' + p(mo) + '-' + p(d);
 }
@@ -2343,20 +2357,22 @@ function tglValid_(y, mo, d) {
  * Identitas pasien di dokumen (NoID/badge & nama) → cocokkan dengan menu Karyawan
  * ------------------------------------------------------------------- */
 function identitasOcr_(baris) {
-  var noid = '', nama = '';
+  var noid = '', nama = '', lahir = '';
+  var RE_LAHIR = /(tanggal lahir|tgl\.? ?lahir|date of birth|birth ?date|\bdob\b)/i;
   var RE_ID = /(badge number|badge no|no\.? ?badge|file ?\/ ?badge number|id karyawan|no\.? ?id(?: karyawan)?|\bnik\b|employee id|nomor induk)/i;
   var RE_NAMA = /^(?:[a-z]\s+)?(name|nama(?: karyawan| pasien| lengkap)?|patient name)\b/i;
   var ambilId = function (s) { var m = String(s).replace(/^[\s:.\-]+/, '').match(/^([A-Za-z]{0,3}\s?-?\s?\d{3,10})\b/); return m ? m[1].replace(/\s+/g, ' ').trim() : ''; };
   var bersihNama = function (s) { return String(s).replace(/^[\s:.\-]+/, '').replace(/^(tn|ny|nn|mr|mrs|ms|sdr|sdri|bpk|ibu)\.?\s+/i, '').replace(/\s{2,}.*$/, '').replace(/\s+(badge|file|job|no\.?|nik|age|umur)\b.*$/i, '').trim(); };
-  for (var i = 0; i < baris.length && (!noid || !nama); i++) {
+  for (var i = 0; i < baris.length && (!noid || !nama || !lahir); i++) {
     var b = baris[i], m;
+    if (!lahir && (m = RE_LAHIR.exec(b))) { lahir = tglOcr_(b.slice(m.index + m[0].length), true) || tglOcr_(baris[i + 1] || '', true); }
     if (!noid && (m = RE_ID.exec(b))) { noid = ambilId(b.slice(m.index + m[0].length)) || ambilId(baris[i + 1] || ''); }
     if (!nama && (m = RE_NAMA.exec(b))) {
       var n = bersihNama(b.slice(m.index + m[0].length)); if (!/[a-z]{2}/i.test(n)) n = bersihNama(baris[i + 1] || '');
       if (/^[a-z .,'-]{3,60}$/i.test(n) && n.split(' ').length <= 6) nama = n;
     }
   }
-  return { noid: noid, nama: nama };
+  return { noid: noid, nama: nama, lahir: lahir };
 }
 function normNoidOcr_(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
 function normNamaOcr_(s) { return String(s || '').toLowerCase().replace(/^(tn|ny|nn|mr|mrs|ms)\.?\s+/, '').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim(); }
@@ -2375,6 +2391,11 @@ function cocokKaryawanOcr_(idn, kar) {
   if (nn) {
     var c = kar.filter(function (k) { return normNamaOcr_(k.Nama) === nn; });
     if (c.length === 1) return { dokumen: idn, cocok: ringkas(c[0], 'nama') };
+    if (c.length > 1) {                                   // nama kembar → pakai tanggal lahir di dokumen bila ada
+      var d = idn.lahir ? c.filter(function (k) { return String(k.TglLahir || '').slice(0, 10) === idn.lahir; }) : [];
+      if (d.length === 1) return { dokumen: idn, cocok: ringkas(d[0], 'nama + tanggal lahir') };
+      return { dokumen: idn, cocok: null, ganda: c.length };
+    }
   }
   return { dokumen: idn, cocok: null };
 }

@@ -342,6 +342,8 @@ Router.daftar('input', {
           if (kk) { pilih(kk); infoK = '<br>' + ikon('user-check') + ' Karyawan dipilih otomatis dari ' + (ck.cara === 'NoID' ? 'NoID' : 'nama') + ' di dokumen: <b>' + esc(kk.Nama) + ' (' + esc(kk.NoID) + ')</b>. Pastikan sudah benar.'; }
         } else if (ck && f.NoID.value && String(ck.NoID) !== String(f.NoID.value)) {
           infoK = '<br><b style="color:var(--unfit)">' + ikon('triangle-alert') + ' Dokumen ini atas nama ' + esc(ck.Nama) + ' (' + esc(ck.NoID) + '), bukan karyawan yang dipilih.</b>';
+        } else if (!ck && r.karyawan && r.karyawan.ganda && !f.NoID.value) {
+          infoK = '<br>' + ikon('triangle-alert') + ' Ada <b>' + esc(String(r.karyawan.ganda)) + ' karyawan</b> bernama <b>' + labelDok + '</b> di menu Karyawan. Pilih yang benar secara manual (cek NoID atau tanggal lahir).';
         } else if (!ck && labelDok && !f.NoID.value) {
           infoK = '<br>' + ikon('user-x') + ' Dokumen atas nama <b>' + labelDok + '</b> belum ditemukan di menu Karyawan. Pilih karyawan secara manual, atau daftarkan dulu lewat Karyawan → Tambah Karyawan.';
         }
