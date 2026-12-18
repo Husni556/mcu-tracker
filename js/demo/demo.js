@@ -88,8 +88,9 @@
     if (req.action === 'ocr.baca') {
       var daftar = (post({ action: 'karyawan.list', token: req.token, payload: {} }).data || []), k0 = daftar[0] || {};
       var teks = CONTOH_SCAN.replace('Nama : Pasien Contoh', 'Nama : ' + (k0.Nama || 'Pasien Contoh') + '\nID Karyawan : ' + (k0.NoID || '-'));
-      var hasil = B.uraiHasilMcu_(teks);
-      return { ok: true, data: { nilai: hasil.nilai, sumber: hasil.sumber, jumlah: hasil.jumlah, karyawan: B.cocokKaryawanOcr_(hasil.identitas, daftar), teks: '[Mode demo: berkas Anda tidak dibaca. Ini contoh teks scan fiktif atas nama karyawan pertama di daftar.]\n\n' + teks } };
+      var hasil = B.uraiHasilMcu_(teks), kc = B.cocokKaryawanOcr_(hasil.identitas, daftar), ms = null;
+      try { ms = B.mcuTerdekatOcr_(kc.cocok, hasil.nilai.TglMCU, B.mcuAktif_()); } catch (e) { }
+      return { ok: true, data: { nilai: hasil.nilai, sumber: hasil.sumber, jumlah: hasil.jumlah, karyawan: kc, mcuSama: ms, teks: '[Mode demo: berkas Anda tidak dibaca. Ini contoh teks scan fiktif atas nama karyawan pertama di daftar.]\n\n' + teks } };
     }
     if (DOK[req.action]) return { ok: false, error: { code: 'DEMO', message: 'Mode demo: pembuatan PDF/Word lewat Google Docs hanya berjalan di server asli. Pratinjau dan Cetak tetap bisa dipakai.' } };
     var nAwal = g.__hitung.email.length, res = post(req);

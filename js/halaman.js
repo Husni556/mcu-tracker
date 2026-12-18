@@ -153,8 +153,8 @@ function formKaryawan(k) {
 }
 
 function formGantiNoID(k) {
-  var isi = '<form id="fG" novalidate><p class="muted" style="margin-bottom:12px">Ganti NoID sementara <b class="num">' + esc(k.NoID) + '</b> milik <b>' + esc(k.Nama) + '</b> dengan NoID asli dari HR. Riwayat MCU, follow up, dan Surat Fit ikut pindah.</p>' +
-    '<div class="f"><label>NoID baru *</label><input class="inp num" name="baru" placeholder="contoh 52782" autocomplete="off"></div></form>';
+  var isi = '<form id="fG" novalidate><p class="muted" style="margin-bottom:12px">Ganti NoID <b class="num">' + esc(k.NoID) + '</b> milik <b>' + esc(k.Nama) + '</b>, misalnya NoID sementara atau ID internal menjadi ID KPC. Data karyawan, riwayat MCU, follow up, dan Surat Fit ikut pindah ke NoID baru. NoID lama tercatat di Log Aktivitas.</p>' +
+    '<div class="f"><label>NoID baru *</label><input class="inp num" name="baru" placeholder="contoh Z12345" autocomplete="off"></div></form>';
   Modal.buka({ judul: 'Ganti NoID', isi: isi, tombol: [{ teks: 'Batal' }, { teks: 'Ganti NoID', kelas: 'utama-b', ikon: 'save', aksi: function (l) {
     var f = $('#fG', l), d = nilaiForm(f);
     return T('karyawan.gantiNoID', { lama: k.NoID, baru: d.baru }, { sesudah: [['karyawan.list', {}]] }).then(function (r) { Toast.tampil('NoID diganti menjadi ' + r.NoID + ' (' + r.mcu + ' riwayat MCU ikut pindah)'); location.hash = '#/karyawan/' + encodeURIComponent(r.NoID); }, function (e) { if (e.fields) { tandaiGalat(f, e.fields); return false; } throw e; });
@@ -168,7 +168,7 @@ function renderProfil(ctx) {
   return Q('karyawan.detail', { NoID: noid }).then(function (d) {
     if (ctx.basi()) return;
     var k = d.karyawan, mcu = d.mcu || [], fu = d.followup || [], akhir = mcu[0] || {};
-    var aksi = admin ? '<a class="btn utama-b" href="#/input?noid=' + encodeURIComponent(k.NoID) + '">' + ikon('clipboard-plus') + 'Input MCU</a>' + (/^BARU-/.test(k.NoID) ? '<button class="btn" id="gantiNoID">' + ikon('key-round') + 'Ganti NoID</button>' : '') + '<button class="btn" id="ubahK">' + ikon('pencil') + 'Ubah</button><button class="btn" id="aktifK">' + ikon(k.StatusAktif === 'Nonaktif' ? 'user-check' : 'user-x') + (k.StatusAktif === 'Nonaktif' ? 'Aktifkan' : 'Nonaktifkan') + '</button>' : '';
+    var aksi = admin ? '<a class="btn utama-b" href="#/input?noid=' + encodeURIComponent(k.NoID) + '">' + ikon('clipboard-plus') + 'Input MCU</a>' + '<button class="btn" id="gantiNoID">' + ikon('key-round') + 'Ganti NoID</button>' + '<button class="btn" id="ubahK">' + ikon('pencil') + 'Ubah</button><button class="btn" id="aktifK">' + ikon(k.StatusAktif === 'Nonaktif' ? 'user-check' : 'user-x') + (k.StatusAktif === 'Nonaktif' ? 'Aktifkan' : 'Nonaktifkan') + '</button>' : '';
     var labFlag = function (m) {
       var x = [['BMI', m.BMI, m.FlagBMI], ['Gula', m.GulaDarah, m.FlagGula], ['TD', (m.Sistolik || '–') + '/' + (m.Diastolik || '–'), m.FlagSistolik === 'Ya' || m.FlagDiastolik === 'Ya' ? 'Ya' : ''], ['LDL', m.LDL, m.FlagLDL], ['TC', m.TotalKolesterol, m.FlagTC], ['Perokok', m.Merokok, m.Merokok === 'Ya' ? 'Ya' : '']];
       var p = (M().Parameter || []).filter(function (pm) { return m[pm.k] && !/^(normal|negatif|dalam batas)/i.test(m[pm.k]); }).map(function (pm) { return '<span class="ya">' + esc(pm.label) + ': ' + esc(m[pm.k]) + '</span>'; });
@@ -263,7 +263,7 @@ Router.daftar('input', {
         '<div id="ocrHasil" hidden></div><div class="fgrid">' +
         inp('Visus', 'Visus (OD / OS)') + sel('Merokok', 'Merokok', ['Ya', 'Tidak']) + inp('BMI', 'BMI (kg/m²)', 'number') + inp('GulaDarah', 'Gula Darah (mg/dL)', 'number') + inp('Sistolik', 'TD Sistolik (mmHg)', 'number') + inp('Diastolik', 'TD Diastolik (mmHg)', 'number') +
         inp('LDL', 'LDL (mg/dL)', 'number') + inp('TotalKolesterol', 'Total Kolesterol (mg/dL)', 'number') + sel('Audiometri', 'Audiometri', hasil) + sel('Spirometri', 'Spirometri', hasil) + sel('XRay', 'X-Ray Thorax', hasil) +
-        sel('MantouxTest', 'Mantoux Test', ['Negatif', 'Positif']) + sel('LogamBerat', 'Logam Berat', ['Dalam Batas Normal', 'Abnormal']) + sel('LabUrin', 'Lab Urin', hasil) + sel('LabDarah', 'Lab Darah', hasil) +
+        sel('MantouxTest', 'Mantoux Test', ['Negatif', 'Positif']) + sel('LogamBerat', 'Logam Berat', ['Dalam Batas Normal', 'Abnormal']) + inp('KadarPb', 'Pb darah (µg/dL)', 'number') + inp('KadarCr', 'Kromium urin (µg/L)', 'number') + sel('LabUrin', 'Lab Urin', hasil) + sel('LabDarah', 'Lab Darah', hasil) +
         '<div class="f penuh"><label for="iKet">Keterangan rujukan</label><input class="inp" id="iKet" name="KeteranganRujukan" placeholder="contoh: Audiometry ke SpTHT; Lipid profile" value="' + esc(m.KeteranganRujukan || '') + '"></div></div></section>' +
         '<section class="kartu" id="b3"><div class="kartu-h"><h2>' + ikon('shield-plus') + ' Langkah 2: Verifikasi Dokter</h2></div>' +
         '<div class="f"><span class="lbl">Status verifikasi (sesuai email dokter perusahaan)</span><div class="pilih-status" role="radiogroup">' + stBtn.map(function (s) { return '<label><input type="radio" name="Status" value="' + s[0] + '"' + (statusKini === s[0] ? ' checked' : '') + '><span class="s-' + s[1] + '">' + ikon(s[2], 'k') + s[3] + '</span></label>'; }).join('') + '</div></div>' +
@@ -321,8 +321,16 @@ Router.daftar('input', {
       $('#resetF', ctx.el).onclick = function () { Modal.konfirmasi('Reset form?', 'Semua isian yang belum disimpan akan dikosongkan.', 'Reset').then(function (y) { if (y) { location.hash = '#/input'; Router.tampilkan(); } }); };
       /* baca hasil MCU dari scan (OCR Google Drive) */
       var fs = $('#fileScan', ctx.el), bs = $('#btnScan', ctx.el), oh = $('#ocrHasil', ctx.el);
-      var LABEL_OCR = { TglMCU: 'Tanggal MCU', TempatMCU: 'Tempat MCU', Visus: 'Visus', Merokok: 'Merokok', BMI: 'BMI', GulaDarah: 'Gula darah', Sistolik: 'Sistolik', Diastolik: 'Diastolik', LDL: 'LDL', TotalKolesterol: 'Total kolesterol', Audiometri: 'Audiometri', Spirometri: 'Spirometri', XRay: 'X-Ray', MantouxTest: 'Mantoux', LogamBerat: 'Logam berat', LabUrin: 'Lab urin', LabDarah: 'Lab darah' };
+      var LABEL_OCR = { TglMCU: 'Tanggal MCU', TempatMCU: 'Tempat MCU', Visus: 'Visus', Merokok: 'Merokok', BMI: 'BMI', GulaDarah: 'Gula darah', Sistolik: 'Sistolik', Diastolik: 'Diastolik', LDL: 'LDL', TotalKolesterol: 'Total kolesterol', Audiometri: 'Audiometri', Spirometri: 'Spirometri', XRay: 'X-Ray', MantouxTest: 'Mantoux', KadarPb: 'Pb darah', KadarCr: 'Kromium urin', LogamBerat: 'Logam berat', LabUrin: 'Lab urin', LabDarah: 'Lab darah' };
       var isiDariScan = function (r) {
+        /* laporan terpisah (mis. PbCr) milik karyawan yang sudah punya MCU di tanggal dekat → tawarkan melengkapi MCU itu */
+        if (!id && r.mcuSama && r.karyawan && r.karyawan.cocok && !r._lanjutBaru) {
+          var ms = r.mcuSama, kc = r.karyawan.cocok;
+          return Modal.konfirmasi('Lengkapi MCU yang sudah ada?', '<b>' + esc(kc.Nama) + ' (' + esc(kc.NoID) + ')</b> sudah punya MCU tanggal <b>' + esc(tglId(ms.TglMCU)) + '</b>' + (ms.selisihHari ? ' (selisih ' + ms.selisihHari + ' hari dari dokumen)' : '') + '. Hasil scan ini (mis. laporan PbCr) akan diisikan ke MCU itu, hanya pada kolom yang masih kosong.', 'Ya, lengkapi MCU itu').then(function (y) {
+            if (y) { if (r.nilai) delete r.nilai.TglMCU; /* tanggal MCU yang sudah ada dipertahankan */ try { sessionStorage.setItem('ocrTitip', JSON.stringify({ id: ms.IDMCU, r: r, t: Date.now() })); } catch (e) { } location.hash = '#/input?id=' + encodeURIComponent(ms.IDMCU); return; }
+            r._lanjutBaru = true; return isiDariScan(r);
+          });
+        }
         var nilai = r.nilai || {}, kosong = [], beda = [];
         Object.keys(nilai).forEach(function (k) {
           var el = f.elements[k]; if (!el || el.type === 'file') return;
@@ -361,6 +369,7 @@ Router.daftar('input', {
         });
       };
       bs.onclick = function () { fs.value = ''; fs.click(); };
+      if (id) { try { var titip = JSON.parse(sessionStorage.getItem('ocrTitip') || 'null'); if (titip && titip.id === id && Date.now() - (titip.t || 0) < 600000) ctx.nanti(function () { isiDariScan(titip.r); }); else if (titip) sessionStorage.removeItem('ocrTitip'); /* tetap disimpan sampai MCU disimpan: render ulang (data disegarkan) mengisi lagi */ } catch (e) { } }
       fs.onchange = function () {
         var file = fs.files[0]; if (!file) return;
         if (!/^(application\/pdf|image\/(jpeg|png))$/.test(file.type)) return Toast.tampil('Format harus PDF, JPG, atau PNG.', true);
@@ -370,6 +379,7 @@ Router.daftar('input', {
       f.addEventListener('input', function (e) { if (e.target.classList) e.target.classList.remove('ocr-isi'); });
       /* simpan */
       var kirim = function (konfirmasi) {
+        try { sessionStorage.removeItem('ocrTitip'); } catch (e) { }
         var v = nilaiForm(f); delete v.Bukti;
         if (id) v.IDMCU = id;
         if (!v.NoID) { tandaiGalat(f, { NoID: 'Pilih karyawan dari daftar' }); cari.classList.add('salah'); cari.focus(); return Promise.resolve(); }
@@ -513,7 +523,7 @@ function editorKuartal(L) {
       .then(function () { Toast.tampil('Data kuartal tersimpan'); Router.tampilkan({ diam: true }); }, function (e) { if (e.fields) { tandaiGalat(f, e.fields); return false; } throw e; });
   } }] });
 }
-var KOLOM_REKAP = [['TglMCU', 'Tgl MCU'], ['IDMCU', 'ID MCU'], ['NoID', 'NoID'], ['Nama', 'Nama'], ['JenisKelamin', 'JK'], ['Usia', 'Usia'], ['Jabatan', 'Jabatan'], ['Departemen', 'Departemen'], ['Kategori', 'Kategori'], ['TipeMCU', 'Tipe'], ['TempatMCU', 'Tempat MCU'], ['Visus', 'Visus'], ['Merokok', 'Merokok'], ['BMI', 'BMI'], ['GulaDarah', 'Gula Darah'], ['Sistolik', 'Sistolik'], ['Diastolik', 'Diastolik'], ['LDL', 'LDL'], ['TotalKolesterol', 'Total Kolesterol'], ['FlagBMI', 'BMI>25'], ['FlagGula', 'Gula>110'], ['FlagSistolik', 'Sis>130'], ['FlagDiastolik', 'Dia>80'], ['FlagLDL', 'LDL>150'], ['FlagTC', 'TC>200'], ['JmlFaktorRisiko', 'Jml Faktor Risiko'], ['Audiometri', 'Audiometri'], ['Spirometri', 'Spirometri'], ['XRay', 'X-Ray'], ['MantouxTest', 'Mantoux'], ['LogamBerat', 'Logam Berat'], ['LabUrin', 'Lab Urin'], ['LabDarah', 'Lab Darah'], ['KeteranganRujukan', 'Ket. Rujukan'], ['Status', 'Status'], ['Rekomendasi', 'Rekomendasi'], ['TglEmailVerifikasi', 'Tgl Verifikasi'], ['DokterPemverifikasi', 'Dokter'], ['TglMCUBerikutnya', 'MCU Berikutnya'], ['JumlahFollowUp', 'Jml Follow Up'], ['TglPenutupan', 'Tgl Penutupan'], ['Sumber', 'Sumber']];
+var KOLOM_REKAP = [['TglMCU', 'Tgl MCU'], ['IDMCU', 'ID MCU'], ['NoID', 'NoID'], ['Nama', 'Nama'], ['JenisKelamin', 'JK'], ['Usia', 'Usia'], ['Jabatan', 'Jabatan'], ['Departemen', 'Departemen'], ['Kategori', 'Kategori'], ['TipeMCU', 'Tipe'], ['TempatMCU', 'Tempat MCU'], ['Visus', 'Visus'], ['Merokok', 'Merokok'], ['BMI', 'BMI'], ['GulaDarah', 'Gula Darah'], ['Sistolik', 'Sistolik'], ['Diastolik', 'Diastolik'], ['LDL', 'LDL'], ['TotalKolesterol', 'Total Kolesterol'], ['FlagBMI', 'BMI>25'], ['FlagGula', 'Gula>110'], ['FlagSistolik', 'Sis>130'], ['FlagDiastolik', 'Dia>80'], ['FlagLDL', 'LDL>150'], ['FlagTC', 'TC>200'], ['JmlFaktorRisiko', 'Jml Faktor Risiko'], ['Audiometri', 'Audiometri'], ['Spirometri', 'Spirometri'], ['XRay', 'X-Ray'], ['MantouxTest', 'Mantoux'], ['LogamBerat', 'Logam Berat'], ['KadarPb', 'Pb (µg/dL)'], ['KadarCr', 'Cr (µg/L)'], ['LabUrin', 'Lab Urin'], ['LabDarah', 'Lab Darah'], ['KeteranganRujukan', 'Ket. Rujukan'], ['Status', 'Status'], ['Rekomendasi', 'Rekomendasi'], ['TglEmailVerifikasi', 'Tgl Verifikasi'], ['DokterPemverifikasi', 'Dokter'], ['TglMCUBerikutnya', 'MCU Berikutnya'], ['JumlahFollowUp', 'Jml Follow Up'], ['TglPenutupan', 'Tgl Penutupan'], ['Sumber', 'Sumber']];
 function lapRekap(ctx, s, kepalaL) {
   var f = s.rekap;
   return Q('lap.rekap', f).then(function (d) {

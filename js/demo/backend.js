@@ -27,7 +27,7 @@ var SKEMA = {
       'LogamBerat', 'LabUrin', 'LabDarah', 'KeteranganRujukan', 'Status', 'Rekomendasi', 'TglEmailVerifikasi',
       'DokterPemverifikasi', 'BuktiVerifikasiURL', 'TglMCUBerikutnya',
       'FlagBMI', 'FlagGula', 'FlagSistolik', 'FlagDiastolik', 'FlagLDL', 'FlagTC', 'JmlFaktorRisiko',
-      'PernahFU', 'TglPenutupan', 'Sumber', 'Dihapus', 'DiinputOleh', 'DiinputPada', 'DiubahPada'],
+      'PernahFU', 'TglPenutupan', 'Sumber', 'Dihapus', 'DiinputOleh', 'DiinputPada', 'DiubahPada', 'KadarPb', 'KadarCr'],
     teks: ['IDMCU', 'NoID', 'Visus']
   },
   FollowUp: {
@@ -74,7 +74,7 @@ var DAFTAR_STATUS = [STATUS.MENUNGGU, STATUS.FIT, STATUS.FU, STATUS.TU, STATUS.U
 
 /* Kolom hasil lab / medis: TIDAK PERNAH dikirim ke peran Atasan. */
 var KOLOM_MEDIS = ['Visus', 'Merokok', 'BMI', 'GulaDarah', 'Sistolik', 'Diastolik', 'LDL', 'TotalKolesterol',
-  'Audiometri', 'Spirometri', 'XRay', 'MantouxTest', 'LogamBerat', 'LabUrin', 'LabDarah', 'KeteranganRujukan',
+  'Audiometri', 'Spirometri', 'XRay', 'MantouxTest', 'LogamBerat', 'KadarPb', 'KadarCr', 'LabUrin', 'LabDarah', 'KeteranganRujukan',
   'Rekomendasi', 'TglEmailVerifikasi', 'DokterPemverifikasi', 'BuktiVerifikasiURL', 'FlagBMI', 'FlagGula',
   'FlagSistolik', 'FlagDiastolik', 'FlagLDL', 'FlagTC', 'JmlFaktorRisiko', 'TipeMCU', 'TempatMCU', 'DiinputOleh'];
 
@@ -104,9 +104,11 @@ var MASTER_BAWAAN = {
   TipeMCU: ['A', 'B', 'B, Treadmill Test', 'B, Logam PbCr', 'Paket Lengkap'],
   Klinik: ['RS Pelita Kasih', 'RS Pupuk Kaltim Prima', 'RS Medika Sangatta', 'RS Meloy', 'RS Restu Ibu Balikpapan'],
   KategoriFU: ['LP', 'THT', 'Gula', 'Tekanan Darah', 'Kolesterol', 'Paru', 'Mata', 'Lainnya'],
+  /* Logam berat (laporan PbCr): Pb darah ≤ 9 µg/dL, Kromium urin < 25 µg/L dianggap dalam batas normal */
+  AmbangLogam: { KadarPb: 9, KadarCr: 25 },
   Ambang: { BMI: 25, GulaDarah: 110, Sistolik: 130, Diastolik: 80, LDL: 150, TotalKolesterol: 200 },
   Interval: { 'Pre-employment': 12, Renewal: 12, Khusus: 6 },
-  Rentang: { BMI: '10-60', GulaDarah: '30-600', Sistolik: '60-250', Diastolik: '30-150', LDL: '20-400', TotalKolesterol: '50-600' }
+  Rentang: { BMI: '10-60', GulaDarah: '30-600', Sistolik: '60-250', Diastolik: '30-150', LDL: '20-400', TotalKolesterol: '50-600', KadarPb: '0-150', KadarCr: '0-300' }
 };
 
 var PROFIL_BAWAAN = [
@@ -692,7 +694,7 @@ function daftarMcu_(R) {
  * Data induk
  * ------------------------------------------------------------------- */
 function masterData_() {
-  var rows = DB.all('Master'), m = { Departemen: [], Kategori: [], TipeMCU: [], Klinik: [], KategoriFU: [], Ambang: {}, Interval: {}, Rentang: {} };
+  var rows = DB.all('Master'), m = { Departemen: [], Kategori: [], TipeMCU: [], Klinik: [], KategoriFU: [], Ambang: {}, AmbangLogam: {}, Interval: {}, Rentang: {} };
   rows.sort(function (a, b) { return (+a.Urutan || 0) - (+b.Urutan || 0); }).forEach(function (r) {
     if (!m[r.Jenis]) return;
     if (Array.isArray(m[r.Jenis])) m[r.Jenis].push(String(r.Kode));
@@ -873,9 +875,9 @@ function mcuGet_(ctx, p) {
 }
 
 var KOLOM_INPUT_MCU = ['NoID', 'TglMCU', 'Kategori', 'TipeMCU', 'TempatMCU', 'Visus', 'Merokok', 'BMI', 'GulaDarah', 'Sistolik',
-  'Diastolik', 'LDL', 'TotalKolesterol', 'Audiometri', 'Spirometri', 'XRay', 'MantouxTest', 'LogamBerat', 'LabUrin', 'LabDarah',
+  'Diastolik', 'LDL', 'TotalKolesterol', 'Audiometri', 'Spirometri', 'XRay', 'MantouxTest', 'LogamBerat', 'KadarPb', 'KadarCr', 'LabUrin', 'LabDarah',
   'KeteranganRujukan', 'Status', 'Rekomendasi', 'TglEmailVerifikasi', 'DokterPemverifikasi'];
-var KOLOM_ANGKA = ['BMI', 'GulaDarah', 'Sistolik', 'Diastolik', 'LDL', 'TotalKolesterol'];
+var KOLOM_ANGKA = ['BMI', 'GulaDarah', 'Sistolik', 'Diastolik', 'LDL', 'TotalKolesterol', 'KadarPb', 'KadarCr'];
 
 /* Validasi bersama form & impor. Mengembalikan { galat:{}, peringatan:[] } */
 function validasiMcu_(d, master, opsi) {
@@ -2190,6 +2192,7 @@ function ocrBaca_(ctx, p) {
   var teks = ocrTeks_(Utilities.newBlob(bytes, mime, 'ocr-mcu'));
   var hasil = uraiHasilMcu_(teks);
   hasil.karyawan = cocokKaryawanOcr_(hasil.identitas, DB.all('Karyawan'));
+  hasil.mcuSama = mcuTerdekatOcr_(hasil.karyawan.cocok, hasil.nilai.TglMCU, mcuAktif_());
   hasil.teks = teks.slice(0, 15000);
   catatLog_(ctx, 'baca scan', 'MCU', '', { nilai: Object.keys(hasil.nilai).length });   // tanpa isi medis
   return hasil;
@@ -2309,6 +2312,18 @@ function uraiHasilMcu_(teks) {
     sepi = ada ? 0 : sepi + 1;
   });
 
+  /* Logam berat (laporan PbCr): Pb darah µg/dL & Kromium urin µg/L → isi kadar + LogamBerat */
+  var semua = baris.join('\n'), ang = function (s) { return +String(s).replace(',', '.'); };
+  var mPb = semua.match(/\bpb\b[^0-9\n]{0,25}(\d{1,3}(?:[.,]\d+)?)\s*(?:ug|µg|μg|mcg|pg)\s*\/\s*dl/i);
+  var mCr = semua.match(/(?:chromium|kromium|\bcr\b)[^0-9\n]{0,25}(\d{1,3}(?:[.,]\d+)?)\s*(?:ug|µg|μg|mcg|pg)\s*\/\s*l\b/i);
+  if (mPb && ang(mPb[1]) < 200) isi('KadarPb', ang(mPb[1]), mPb[0], 3);
+  if (mCr && ang(mCr[1]) < 500) isi('KadarCr', ang(mCr[1]), mCr[0], 3);
+  if (nilai.KadarPb !== undefined || nilai.KadarCr !== undefined) {
+    var AL = (typeof MASTER_BAWAAN !== 'undefined' && MASTER_BAWAAN.AmbangLogam) || { KadarPb: 9, KadarCr: 25 };
+    var abn = (nilai.KadarPb !== undefined && nilai.KadarPb > AL.KadarPb) || (nilai.KadarCr !== undefined && nilai.KadarCr >= AL.KadarCr);
+    isi('LogamBerat', abn ? 'Abnormal' : 'Dalam Batas Normal', 'Pb ' + (nilai.KadarPb !== undefined ? nilai.KadarPb : '-') + ' · Cr ' + (nilai.KadarCr !== undefined ? nilai.KadarCr : '-'), 3);
+  }
+
   /* BMI dari tinggi & berat bila tidak tertulis */
   if (nilai.BMI === undefined) {
     var tb = null, bb = null, asal = [];
@@ -2324,7 +2339,7 @@ function uraiHasilMcu_(teks) {
   if (nilai.TglMCU && nilai.TglMCU > hariIniStr_()) { delete nilai.TglMCU; delete sumber.TglMCU; }
   /* Klinik / RS dari kop */
   var kop = baris.slice(0, 8).filter(function (b) { return /^(rs|rsu|rsud|rumah sakit|klinik|clinic|laboratorium|lab\.?|prodia|kimia farma)\b/i.test(b); })[0];
-  if (kop) isi('TempatMCU', kop.replace(/^rumah sakit/i, 'RS').slice(0, 80), kop);
+  if (kop) isi('TempatMCU', kop.replace(/^rumah sakit/i, 'RS').replace(/\s+(file\s*no|no\.?\s*file|no\.?\s*rm|tanggal|tgl|date)\b.*$/i, '').replace(/[\s:.,-]+$/, '').slice(0, 80), kop);
 
   return { nilai: nilai, sumber: sumber, jumlah: Object.keys(nilai).length, identitas: identitasOcr_(baris) };
 }
@@ -2373,6 +2388,17 @@ function identitasOcr_(baris) {
     }
   }
   return { noid: noid, nama: nama, lahir: lahir };
+}
+/* MCU karyawan yang sama dengan tanggal terdekat (±30 hari) — laporan terpisah (mis. PbCr) bisa dilengkapkan ke MCU itu. */
+function mcuTerdekatOcr_(cocok, tgl, daftar) {
+  if (!cocok || !tgl) return null;
+  var t = Date.parse(tgl), pilih = null, jarak = 31;
+  (daftar || []).forEach(function (m) {
+    if (String(m.NoID) !== String(cocok.NoID)) return;
+    var d = Math.abs(Date.parse(String(m.TglMCU).slice(0, 10)) - t) / 864e5;
+    if (d < jarak) { jarak = d; pilih = m; }
+  });
+  return pilih ? { IDMCU: pilih.IDMCU, TglMCU: String(pilih.TglMCU).slice(0, 10), selisihHari: Math.round(jarak) } : null;
 }
 function normNoidOcr_(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
 function normNamaOcr_(s) { return String(s || '').toLowerCase().replace(/^(tn|ny|nn|mr|mrs|ms)\.?\s+/, '').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim(); }
@@ -4694,5 +4720,5 @@ var qrcode = function() {
 
 
 
-  return { uraiHasilMcu_: typeof uraiHasilMcu_ === 'function' ? uraiHasilMcu_ : null, cocokKaryawanOcr_: typeof cocokKaryawanOcr_ === 'function' ? cocokKaryawanOcr_ : null, doPost: typeof doPost === 'function' ? doPost : null, doGet: typeof doGet === 'function' ? doGet : null, setupAppEnvironment: typeof setupAppEnvironment === 'function' ? setupAppEnvironment : null, hariIniStr_: typeof hariIniStr_ === 'function' ? hariIniStr_ : null, tambahHari_: typeof tambahHari_ === 'function' ? tambahHari_ : null, tambahBulan_: typeof tambahBulan_ === 'function' ? tambahBulan_ : null, prosesAntrianNotif: typeof prosesAntrianNotif === 'function' ? prosesAntrianNotif : null };
+  return { uraiHasilMcu_: typeof uraiHasilMcu_ === 'function' ? uraiHasilMcu_ : null, cocokKaryawanOcr_: typeof cocokKaryawanOcr_ === 'function' ? cocokKaryawanOcr_ : null, mcuTerdekatOcr_: typeof mcuTerdekatOcr_ === 'function' ? mcuTerdekatOcr_ : null, mcuAktif_: typeof mcuAktif_ === 'function' ? mcuAktif_ : null, doPost: typeof doPost === 'function' ? doPost : null, doGet: typeof doGet === 'function' ? doGet : null, setupAppEnvironment: typeof setupAppEnvironment === 'function' ? setupAppEnvironment : null, hariIniStr_: typeof hariIniStr_ === 'function' ? hariIniStr_ : null, tambahHari_: typeof tambahHari_ === 'function' ? tambahHari_ : null, tambahBulan_: typeof tambahBulan_ === 'function' ? tambahBulan_ : null, prosesAntrianNotif: typeof prosesAntrianNotif === 'function' ? prosesAntrianNotif : null };
 };
