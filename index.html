@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>MCU Tracker · PT TRIWISNNA</title>
+  <meta name="description" content="Pencatatan riwayat Medical Check Up karyawan, follow up, dan laporan kesehatan kerja.">
+  <meta name="theme-color" content="#0F9D8A">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="MCU Tracker">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="preload" href="./fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./fonts/inter-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./css/style.css?v=1.0.0">
+  <script>try { var t = localStorage.getItem('mcu_tema'); if (t === 'gelap' || (!t && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.setAttribute('data-tema', 'gelap'); } catch (e) { }</script>
+</head>
+<body>
+  <div id="muat" aria-hidden="true"></div>
+  <div id="app"><div class="layar-awal" aria-busy="true"><div class="putar"></div><p>Memuat MCU Tracker…</p></div></div>
+  <div id="toast" aria-live="polite"></div>
+  <noscript><p style="padding:24px">Aplikasi ini memerlukan JavaScript.</p></noscript>
+  <script src="./js/config.js?v=1.0.0"></script>
+  <script defer src="./js/ikon.js?v=1.0.0"></script>
+  <script defer src="./js/xlsx.js?v=1.0.0"></script>
+  <script defer src="./js/grafik.js?v=1.0.0"></script>
+  <script defer src="./js/inti.js?v=1.0.0"></script>
+  <script defer src="./js/halaman.js?v=1.0.0"></script>
+</body>
+</html>

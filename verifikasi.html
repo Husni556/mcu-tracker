@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Verifikasi Dokumen · MCU Tracker</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0F9D8A">
+  <link rel="icon" href="./icons/icon-192.png" type="image/png">
+  <style>
+    @font-face { font-family: 'Inter'; font-weight: 400; font-display: swap; src: url(./fonts/inter-latin-400-normal.woff2) format('woff2'); }
+    @font-face { font-family: 'Inter'; font-weight: 600; font-display: swap; src: url(./fonts/inter-latin-600-normal.woff2) format('woff2'); }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 20px; background: #F6F8FA; color: #111827; font: 15px/1.55 Inter, system-ui, sans-serif; }
+    .kartu { width: min(440px, 100%); background: #fff; border: 1px solid #E5E7EB; border-radius: 14px; padding: 24px; box-shadow: 0 1px 3px rgba(16,24,40,.06); }
+    .ikon { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-size: 26px; font-weight: 700; margin-bottom: 12px; }
+    .ok .ikon { background: #DCFCE7; color: #16A34A; } .bad .ikon { background: #FEE2E2; color: #DC2626; } .tunggu .ikon { background: #E6F4F1; color: #0F9D8A; }
+    h1 { font-size: 20px; margin: 0 0 4px; } p { margin: 0 0 14px; color: #4B5563; }
+    dl { display: grid; grid-template-columns: 120px 1fr; gap: 8px 12px; margin: 0; font-size: 14px; }
+    dt { color: #6B7280; } dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+    form { display: flex; gap: 8px; margin-top: 14px; } input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid #D1D5DB; border-radius: 10px; font: inherit; }
+    button { padding: 10px 14px; border: 0; border-radius: 10px; background: #0F9D8A; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+    small { display: block; margin-top: 16px; color: #9CA3AF; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <main class="kartu tunggu" id="kartu" aria-live="polite">
+    <div class="ikon">…</div>
+    <h1>Memeriksa dokumen…</h1>
+    <p>Mohon tunggu sebentar.</p>
+  </main>
+  <script src="./js/config.js"></script>
+  <script>
+  (function () {
+    'use strict';
+    var kartu = document.getElementById('kartu');
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+    function formulir(pesan) {
+      kartu.className = 'kartu tunggu';
+      kartu.innerHTML = '<div class="ikon">?</div><h1>Verifikasi dokumen</h1><p>' + esc(pesan) + '</p>' +
+        '<form id="f"><input id="k" placeholder="Kode verifikasi 16 karakter" maxlength="16" autocomplete="off" spellcheck="false" aria-label="Kode verifikasi"><button>Periksa</button></form>';
+      document.getElementById('f').onsubmit = function (e) { e.preventDefault(); var k = document.getElementById('k').value.trim(); if (k) location.search = '?k=' + encodeURIComponent(k); };
+    }
+    function tampil(h, kode) {
+      var baris = [['Jenis', h.jenis], ['Nomor', h.nomor], ['Nama', h.nama], ['Status', h.status], ['Periode', h.periode], ['Terbit', h.terbit], ['Berlaku s.d.', h.berlakuSampai], ['Penerbit', h.perusahaan], ['Kode', kode]]
+        .filter(function (b) { return b[1]; }).map(function (b) { return '<dt>' + esc(b[0]) + '</dt><dd>' + esc(b[1]) + '</dd>'; }).join('');
+      kartu.className = 'kartu ' + (h.valid ? 'ok' : 'bad');
+      kartu.innerHTML = '<div class="ikon">' + (h.valid ? '✓' : '✕') + '</div><h1>' + (h.valid ? 'Dokumen asli &amp; berlaku' : 'Dokumen tidak berlaku') + '</h1>' +
+        '<p>' + esc(h.pesan || (h.valid ? 'Data di bawah sesuai dengan catatan resmi di sistem MCU Tracker.' : '')) + '</p>' + (baris ? '<dl>' + baris + '</dl>' : '') +
+        '<small>Halaman ini hanya menampilkan data minimum. Hasil pemeriksaan medis tidak pernah ditampilkan.</small>';
+    }
+    var kode = (new URLSearchParams(location.search).get('k') || '').trim();
+    var url = (window.CONFIG || {}).GAS_API_URL;
+    if (!kode) return formulir('Masukkan kode yang tercetak di bawah QR pada dokumen.');
+    if (!url) return formulir('Server belum dikonfigurasi pada situs ini.');
+    fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'publik.verifikasi', payload: { k: kode } }) })
+      .then(function (r) { return r.json(); })
+      .then(function (res) { if (!res.ok) throw new Error((res.error && res.error.message) || 'Gagal memeriksa.'); tampil(res.data, kode); })
+      .catch(function (e) { formulir('Tidak dapat memeriksa sekarang (' + e.message + '). Coba lagi.'); });
+  })();
+  </script>
+</body>
+</html>
