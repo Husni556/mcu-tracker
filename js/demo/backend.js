@@ -1131,15 +1131,18 @@ function daftarLaporan_(R) {
 function lapRekap_(ctx, p) {
   var r = rentangPeriode_(p.jenis || 'kuartal', p.nilai);
   var kar = {}; DB.all('Karyawan').forEach(function (k) { kar[String(k.NoID)] = k; });
-  var fuN = {}; DB.all('FollowUp').forEach(function (f) { fuN[f.IDMCU] = (fuN[f.IDMCU] || 0) + 1; });
+  var fuN = {}, fuL = {};
+  DB.all('FollowUp').forEach(function (f) { fuN[f.IDMCU] = (fuN[f.IDMCU] || 0) + 1; (fuL[f.IDMCU] = fuL[f.IDMCU] || []).push({ Ke: +f.Ke || 0, Tanggal: f.Tanggal || '', Tindakan: f.Tindakan || '', Hasil: f.Hasil || '' }); });
   var rows = mcuAktif_().filter(function (m) {
     var k = kar[String(m.NoID)] || {};
     return dalamRentang_(m.TglMCU, r) && (!p.dept || k.Departemen === p.dept) && (!p.status || m.Status === p.status) && (!p.kategori || m.Kategori === p.kategori);
   }).sort(urutMcu_).map(function (m) {
     var k = kar[String(m.NoID)] || {};
-    var o = { Nama: k.Nama || '', Jabatan: k.Jabatan || '', Departemen: k.Departemen || '', JenisKelamin: k.JenisKelamin || '', Usia: usia_(k.TglLahir) };
+    var o = { Nama: k.Nama || '', Jabatan: k.Jabatan || '', Departemen: k.Departemen || '', Section: k.Section || '', JenisKelamin: k.JenisKelamin || '', Usia: usia_(k.TglLahir),
+      TglLahir: k.TglLahir || '', GolDarah: k.GolDarah || '' };
     SKEMA.MCU.kolom.forEach(function (c) { if (['Dihapus', 'DiinputOleh', 'DiubahPada', 'BuktiVerifikasiURL'].indexOf(c) < 0) o[c] = m[c]; });
     o.JumlahFollowUp = fuN[m.IDMCU] || 0;
+    o.FU = (fuL[m.IDMCU] || []).sort(function (a, b) { return a.Ke - b.Ke; });   /* untuk Excel format Summary MCU */
     return o;
   });
   return { periode: r, rows: rows };
@@ -2172,7 +2175,8 @@ function ocrBaca_(ctx, p) {
   wajib_(bytes.length && bytes.length <= MAKS_UNGGAH_BYTE, 'Ukuran file maksimal 5 MB.', { Scan: 'Maksimal 5 MB' });
   var teks = ocrTeks_(Utilities.newBlob(bytes, mime, 'ocr-mcu'));
   var hasil = uraiHasilMcu_(teks);
-  hasil.teks = teks.slice(0, 6000);
+  hasil.karyawan = cocokKaryawanOcr_(hasil.identitas, DB.all('Karyawan'));
+  hasil.teks = teks.slice(0, 15000);
   catatLog_(ctx, 'baca scan', 'MCU', '', { nilai: Object.keys(hasil.nilai).length });   // tanpa isi medis
   return hasil;
 }
@@ -2207,10 +2211,23 @@ function uraiHasilMcu_(teks) {
   var baris = String(teks || '').replace(/\r/g, '').split('\n').map(function (s) { return s.replace(/\s+/g, ' ').trim(); }).filter(String);
   var nilai = {}, sumber = {};
   var angka = function (s) { var m = String(s).match(/(\d{1,3}(?:[.,]\d{1,2})?)/); return m ? +m[1].replace(',', '.') : null; };
-  var isi = function (k, v, asal) { if (v === null || v === undefined || v === '' || nilai[k] !== undefined) return; nilai[k] = v; sumber[k] = asal; };
+  var prio = {};
+  var isi = function (k, v, asal, pr) { pr = pr || 1; if (v === null || v === undefined || v === '' || (nilai[k] !== undefined && prio[k] >= pr)) return; nilai[k] = v; sumber[k] = asal; prio[k] = pr; };
+  /* buang rentang rujukan agar "(<200)", "(76-110)", "70 - 140" tidak terbaca sebagai hasil */
+  var tanpaRujukan = function (s) { return String(s).replace(/\([^)]*\)/g, ' ').replace(/[<>≤≥]\s*=?\s*\d+(?:[.,]\d+)?/g, ' ').replace(/\b\d+(?:[.,]\d+)?\s*[-–]\s*\d+(?:[.,]\d+)?\b/g, ' '); };
   /* teks sesudah label pada baris itu, atau baris berikutnya bila kosong (tabel hasil OCR sering pecah per baris) */
   /* teks: true → isi teks apa pun pada baris yang sama dipakai (mis. "Spirometri : Restriksi ringan") */
-  var sesudah = function (i, re, teks) { var s = baris[i].replace(re, ' ').replace(/^[\s:=\-–.]+/, '').trim(); return (teks ? /[a-z0-9+]/i.test(s) : /\d|normal|abnormal|negatif|positif|ya|tidak/i.test(s)) ? s : (baris[i + 1] || ''); };
+  var sisaBaris = function (i, re) { var m = new RegExp(re.source, 'i').exec(baris[i]); return (m ? baris[i].slice(m.index + m[0].length) : baris[i]).replace(/^[\s:=\-–.|}\]]+/, '').trim(); };
+  var sesudah = function (i, re, teks) { var s = sisaBaris(i, re); return (teks ? /[a-z0-9+]/i.test(s) : /\d|normal|abnormal|negatif|positif|ya|tidak/i.test(s)) ? s : (baris[i + 1] || ''); };
+  /* baris kepala tabel (banyak kolom): nilai di baris bawahnya belum tentu milik label ini */
+  var kepalaTabel = function (i) { return (baris[i].match(/[|}\]]/g) || []).length >= 3 || baris[i].split(' ').length > 8; };
+  /* angka hasil: utamakan yang sebaris dengan label (prioritas 2), cadangan baris berikutnya (prioritas 1) */
+  var isiAngka = function (k, i, re, a, b, asal) {
+    var v = dalamRentang(angka(tanpaRujukan(sisaBaris(i, re))), a, b);
+    if (v !== null) return isi(k, v, asal, 2);
+    if (kepalaTabel(i)) return;
+    isi(k, dalamRentang(angka(tanpaRujukan(baris[i + 1] || '')), a, b), asal + ' → ' + (baris[i + 1] || ''), 1);
+  };
   var dalamRentang = function (v, a, b) { return v !== null && v >= a && v <= b ? v : null; };
 
   baris.forEach(function (b, i) {
@@ -2221,28 +2238,61 @@ function uraiHasilMcu_(teks) {
       var td = s.match(/(\d{2,3})\s*\/\s*(\d{2,3})/);
       if (td) { isi('Sistolik', dalamRentang(+td[1], 60, 250), b); isi('Diastolik', dalamRentang(+td[2], 30, 150), b); }
     }
-    if (/(\bbmi\b|\bimt\b|indeks massa tubuh|body mass index)/.test(t)) isi('BMI', dalamRentang(angka(sesudah(i, /(\bbmi\b|\bimt\b|indeks massa tubuh|body mass index)/i)), 10, 60), b);
+    if (/(\bbmi\b|\bimt\b|indeks massa tubuh|body mass index)/.test(t)) isiAngka('BMI', i, /(\bbmi\b|\bimt\b|indeks massa tubuh|body mass index)/i, 10, 60, b);
     if (/(gula darah|glukosa|glucose|\bgds\b|\bgdp\b|\bgdsewaktu\b|\bgd puasa\b|\bgd2pp\b)/.test(t) && !/2\s*jam|2pp|hba1c/.test(t))
-      isi('GulaDarah', dalamRentang(angka(sesudah(i, /(gula darah( sewaktu| puasa)?|glukosa( darah)?( sewaktu| puasa)?|glucose|\bgds\b|\bgdp\b)/i)), 30, 600), b);
-    if (/\bldl\b/.test(t)) isi('LDL', dalamRentang(angka(sesudah(i, /.*?\bldl\b( ?-? ?(kolesterol|cholesterol|direk|direct|c))?/i)), 20, 400), b);
+      isiAngka('GulaDarah', i, /(gula darah( sewaktu| puasa)?|glukosa( darah)?( sewaktu| puasa)?|glucose( fasting| puasa| sewaktu)?|\bgds\b|\bgdp\b)/i, 30, 600, b);
+    if (/\bldl\b/.test(t)) isiAngka('LDL', i, /\bldl\b( ?-? ?(kolesterol|cholesterol|direk|direct|c))?/i, 20, 400, b);
     if (/(kolesterol total|total kolesterol|cholesterol total|total cholesterol|^kolesterol\b|^cholesterol\b)/.test(t) && !/\b(ldl|hdl)\b/.test(t))
-      isi('TotalKolesterol', dalamRentang(angka(sesudah(i, /(kolesterol total|total kolesterol|cholesterol total|total cholesterol|kolesterol|cholesterol)/i)), 50, 600), b);
+      isiAngka('TotalKolesterol', i, /(kolesterol total|total kolesterol|cholesterol total|total cholesterol|kolesterol|cholesterol)/i, 50, 600, b);
     if (/(visus|ketajaman penglihatan|visual acuity)/.test(t)) {
-      var vs = sesudah(i, /(visus|ketajaman penglihatan|visual acuity)/i).match(/\d{1,2}\s*\/\s*\d{1,3}(\s*(os|od))?(\s*[,;\/]?\s*(os|od)?\s*\d{1,2}\s*\/\s*\d{1,3}(\s*(os|od)\b)?)?/i);
+      var vs = sesudah(i, /(visus|ketajaman penglihatan|visual acuity)/i).match(/(v?o[ds]\s*)?\d{1,2}\s*\/\s*\d{1,3}(?:[.,]\d)?(\s*v?o[ds]\b)?(\s*[,;\/]?\s*(v?o[ds]\s*)?\d{1,2}\s*\/\s*\d{1,3}(?:[.,]\d)?(\s*v?o[ds]\b)?)?/i);
       if (vs) isi('Visus', vs[0].replace(/\s+/g, ' '), b);
     }
-    if (/(merokok|perokok|smok)/.test(t)) { s = sesudah(i, /(riwayat )?(merokok|perokok|smoking|smoker)/i).toLowerCase(); if (/\b(ya|yes|aktif|\+)\b/.test(s)) isi('Merokok', 'Ya', b); else if (/\b(tidak|no|tdk|bukan|-)\b/.test(s)) isi('Merokok', 'Tidak', b); }
+    if (/(merokok|perokok|smok)/.test(t)) {
+      s = sesudah(i, /(riwayat )?(merokok|perokok|smoking|smoker|smoke)/i).toLowerCase();
+      if (/(non[- ]?smok|tidak merokok|bukan perokok|never smok|\bnever\b|ex[- ]?smoker|mantan perokok)/.test(t)) isi('Merokok', 'Tidak', b);
+      else if (/^(ya|yes|aktif|\+)\b/.test(s) || /\bsmoker\b|perokok aktif|\bmerokok\s*:?\s*(ya|aktif)\b/.test(t)) isi('Merokok', 'Ya', b);
+      else if (/^(tidak|no|tdk|bukan|-)(\s|$)/.test(s)) isi('Merokok', 'Tidak', b);
+    }
     /* Pemeriksaan penunjang: Normal / Abnormal */
-    [['Audiometri', /(audiometri|audiometry|audiogram)/], ['Spirometri', /(spirometri|spirometry)/], ['XRay', /(rontgen|ro?ntgen|x-?ray|thorax|toraks)/],
-      ['LabUrin', /(urin(alisa|alysis|e)?\b|urinalisis)/], ['LabDarah', /(darah rutin|darah lengkap|hematologi|complete blood|\bcbc\b)/]].forEach(function (p) {
+    [['Audiometri', /(audiometri|audiometry|audiogram)/], ['Spirometri', /(spirometri|spirometry)/], ['XRay', /(rontgen|ro?ntgen|x\s*-?\s*ray|thorax|toraks)/],
+      ['LabUrin', /(urin(alisa|alysis|e)?\b(?! ?drug)|urinalisis)/], ['LabDarah', /(darah rutin|darah lengkap|hematologi|ha?ematology|complete blood|\bcbc\b)/]].forEach(function (p) {
       if (!p[1].test(t)) return;
-      var h = hasilNormal_(sesudah(i, p[1], true));
-      isi(p[0], h, b);
+      var h = hasilNormal_(sisaBaris(i, p[1])), asal = b;
+      for (var j = 1; h === null && !kepalaTabel(i) && j <= 3 && baris[i + j]; j++) { if (/\d|mg\/|u\/l|%/i.test(baris[i + j])) continue; h = hasilNormal_(baris[i + j]); asal = b + ' → ' + baris[i + j]; }
+      isi(p[0], h, asal);
     });
-    if (/(mantoux|tuberkulin|tuberculin)/.test(t)) { s = sesudah(i, /(mantoux( test)?|tuberkulin|tuberculin)/i).toLowerCase(); if (/negatif|negative/.test(s)) isi('MantouxTest', 'Negatif', b); else if (/positif|positive/.test(s)) isi('MantouxTest', 'Positif', b); }
+    if (/(mantoux|tuberkulin|tuberculin)/.test(t)) { s = kepalaTabel(i) ? '' : sesudah(i, /(mantoux( test)?|tuberkulin|tuberculin)/i).toLowerCase(); if (/negatif|negative/.test(s)) isi('MantouxTest', 'Negatif', b); else if (/positif|positive/.test(s)) isi('MantouxTest', 'Positif', b); }
     if (/(logam berat|timbal|\bpb\b|kromium|\bcr\b|heavy metal)/.test(t)) { s = sesudah(i, /(logam berat|heavy metal)/i).toLowerCase(); if (/abnormal|tinggi|meningkat/.test(s)) isi('LogamBerat', 'Abnormal', b); else if (/normal|batas/.test(s)) isi('LogamBerat', 'Dalam Batas Normal', b); }
     /* Tanggal pemeriksaan */
     if (/(tanggal|tgl|date)\s*(pemeriksaan|periksa|mcu|of exam|examination|kunjungan)?/.test(t) && nilai.TglMCU === undefined) { var tg = tglOcr_(b) || tglOcr_(baris[i + 1] || ''); if (tg) isi('TglMCU', tg, b); }
+  });
+
+  /* Tabel lab yang dipecah per kolom oleh OCR (label dulu, nilainya beberapa baris kemudian):
+   * setiap label lab masuk antrean; setiap "nilai satuan" (mis. "95 mg/dl", "- U/L") mengambil label terdepan.
+   * Nilai dari cara ini paling dipercaya (prioritas 3) karena terikat pada nama pemeriksaannya. */
+  var RE_LAB = /(random glucose|glucose fasting|gula darah puasa|gula darah sewaktu|glukosa puasa|glukosa sewaktu|\bglucose\b|\bglukosa\b|total cholesterol|cholesterol total|kolesterol total|total kolesterol|\bhdl\b(?: ?-? ?(?:cholesterol|kolesterol))?|\bldl\b(?: ?-? ?(?:cholesterol|kolesterol))?|uric ?acid|asam urat|trigli[sc]eri[dt]e?a?|\burea\b|\bureum\b|creatinine?|kreatinin|\bsgot\b|\bsgpt\b|gamma ?-?gt)|(?:(-|\d{1,4}(?:[.,]\d{1,2})?)\s*)?(mg\/d[li]|u\/l|mmol\/l)/gi;
+  var KOLOM_LAB = function (lbl) {
+    lbl = lbl.toLowerCase();
+    if (/fasting|puasa/.test(lbl)) return ['GulaDarah', 3.2];
+    if (/glucose|glukosa|gula/.test(lbl)) return ['GulaDarah', 3];
+    if (/^ldl/.test(lbl)) return ['LDL', 3];
+    if (/total|^kolesterol total|^cholesterol total/.test(lbl)) return ['TotalKolesterol', 3];
+    return null;                                   /* label lain tetap mengisi antrean agar urutan tidak bergeser */
+  };
+  var antre = [], labTerakhir = -99, sepi = 0;   /* sepi: baris berturut-turut tanpa label & tanpa nilai */
+  baris.forEach(function (b, i) {
+    if (/urine drug|narkoba/i.test(b)) { antre = []; return; }
+    var m, re = new RegExp(RE_LAB.source, 'gi'), ada = false;
+    while ((m = re.exec(b))) {
+      ada = true;
+      if (m[1]) { if (i - labTerakhir > 12 || sepi >= 3) antre = []; labTerakhir = i; sepi = 0; antre.push({ lbl: m[1], baris: b }); continue; }
+      var lab = antre.shift(); if (!lab) continue;
+      var k = KOLOM_LAB(lab.lbl); if (!k || !m[2] || m[2] === '-') continue;
+      var v = +m[2].replace(',', '.'), rg = { GulaDarah: [30, 600], LDL: [20, 400], TotalKolesterol: [50, 600] }[k[0]];
+      if (v >= rg[0] && v <= rg[1]) isi(k[0], v, lab.baris.trim() + ' → ' + b, k[1]);
+    }
+    sepi = ada ? 0 : sepi + 1;
   });
 
   /* BMI dari tinggi & berat bila tidak tertulis */
@@ -2262,7 +2312,7 @@ function uraiHasilMcu_(teks) {
   var kop = baris.slice(0, 8).filter(function (b) { return /^(rs|rsu|rsud|rumah sakit|klinik|clinic|laboratorium|lab\.?|prodia|kimia farma)\b/i.test(b); })[0];
   if (kop) isi('TempatMCU', kop.replace(/^rumah sakit/i, 'RS').slice(0, 80), kop);
 
-  return { nilai: nilai, sumber: sumber, jumlah: Object.keys(nilai).length };
+  return { nilai: nilai, sumber: sumber, jumlah: Object.keys(nilai).length, identitas: identitasOcr_(baris) };
 }
 
 function hasilNormal_(s) {
@@ -2286,6 +2336,47 @@ function tglValid_(y, mo, d) {
   if (y < 2000 || y > 2100 || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
   var p = function (n) { return (n < 10 ? '0' : '') + n; };
   return y + '-' + p(mo) + '-' + p(d);
+}
+
+
+/* ---------------------------------------------------------------------
+ * Identitas pasien di dokumen (NoID/badge & nama) → cocokkan dengan menu Karyawan
+ * ------------------------------------------------------------------- */
+function identitasOcr_(baris) {
+  var noid = '', nama = '';
+  var RE_ID = /(badge number|badge no|no\.? ?badge|file ?\/ ?badge number|id karyawan|no\.? ?id(?: karyawan)?|\bnik\b|employee id|nomor induk)/i;
+  var RE_NAMA = /^(?:[a-z]\s+)?(name|nama(?: karyawan| pasien| lengkap)?|patient name)\b/i;
+  var ambilId = function (s) { var m = String(s).replace(/^[\s:.\-]+/, '').match(/^([A-Za-z]{0,3}\s?-?\s?\d{3,10})\b/); return m ? m[1].replace(/\s+/g, ' ').trim() : ''; };
+  var bersihNama = function (s) { return String(s).replace(/^[\s:.\-]+/, '').replace(/^(tn|ny|nn|mr|mrs|ms|sdr|sdri|bpk|ibu)\.?\s+/i, '').replace(/\s{2,}.*$/, '').replace(/\s+(badge|file|job|no\.?|nik|age|umur)\b.*$/i, '').trim(); };
+  for (var i = 0; i < baris.length && (!noid || !nama); i++) {
+    var b = baris[i], m;
+    if (!noid && (m = RE_ID.exec(b))) { noid = ambilId(b.slice(m.index + m[0].length)) || ambilId(baris[i + 1] || ''); }
+    if (!nama && (m = RE_NAMA.exec(b))) {
+      var n = bersihNama(b.slice(m.index + m[0].length)); if (!/[a-z]{2}/i.test(n)) n = bersihNama(baris[i + 1] || '');
+      if (/^[a-z .,'-]{3,60}$/i.test(n) && n.split(' ').length <= 6) nama = n;
+    }
+  }
+  return { noid: noid, nama: nama };
+}
+function normNoidOcr_(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
+function normNamaOcr_(s) { return String(s || '').toLowerCase().replace(/^(tn|ny|nn|mr|mrs|ms)\.?\s+/, '').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim(); }
+/* Cocok bila NoID sama (abaikan spasi/tanda baca; "Z 12345" = "Z12345"; atau angka saja sama), atau nama persis sama dan hanya satu. */
+function cocokKaryawanOcr_(idn, kar) {
+  idn = idn || {}; kar = (kar || []).filter(function (k) { return k.StatusAktif !== 'Nonaktif'; });
+  var ringkas = function (k, cara) { return { NoID: k.NoID, Nama: k.Nama, Departemen: k.Departemen || '', cara: cara }; };
+  var nid = normNoidOcr_(idn.noid), angka = nid.replace(/\D/g, '');
+  if (nid) {
+    var a = kar.filter(function (k) { return normNoidOcr_(k.NoID) === nid; });
+    if (a.length === 1) return { dokumen: idn, cocok: ringkas(a[0], 'NoID') };
+    var b = angka.length >= 4 ? kar.filter(function (k) { return normNoidOcr_(k.NoID).replace(/\D/g, '') === angka; }) : [];
+    if (b.length === 1) return { dokumen: idn, cocok: ringkas(b[0], 'NoID') };
+  }
+  var nn = normNamaOcr_(idn.nama);
+  if (nn) {
+    var c = kar.filter(function (k) { return normNamaOcr_(k.Nama) === nn; });
+    if (c.length === 1) return { dokumen: idn, cocok: ringkas(c[0], 'nama') };
+  }
+  return { dokumen: idn, cocok: null };
 }
 
 
@@ -4582,5 +4673,5 @@ var qrcode = function() {
 
 
 
-  return { uraiHasilMcu_: typeof uraiHasilMcu_ === 'function' ? uraiHasilMcu_ : null, doPost: typeof doPost === 'function' ? doPost : null, doGet: typeof doGet === 'function' ? doGet : null, setupAppEnvironment: typeof setupAppEnvironment === 'function' ? setupAppEnvironment : null, hariIniStr_: typeof hariIniStr_ === 'function' ? hariIniStr_ : null, tambahHari_: typeof tambahHari_ === 'function' ? tambahHari_ : null, tambahBulan_: typeof tambahBulan_ === 'function' ? tambahBulan_ : null, prosesAntrianNotif: typeof prosesAntrianNotif === 'function' ? prosesAntrianNotif : null };
+  return { uraiHasilMcu_: typeof uraiHasilMcu_ === 'function' ? uraiHasilMcu_ : null, cocokKaryawanOcr_: typeof cocokKaryawanOcr_ === 'function' ? cocokKaryawanOcr_ : null, doPost: typeof doPost === 'function' ? doPost : null, doGet: typeof doGet === 'function' ? doGet : null, setupAppEnvironment: typeof setupAppEnvironment === 'function' ? setupAppEnvironment : null, hariIniStr_: typeof hariIniStr_ === 'function' ? hariIniStr_ : null, tambahHari_: typeof tambahHari_ === 'function' ? tambahHari_ : null, tambahBulan_: typeof tambahBulan_ === 'function' ? tambahBulan_ : null, prosesAntrianNotif: typeof prosesAntrianNotif === 'function' ? prosesAntrianNotif : null };
 };

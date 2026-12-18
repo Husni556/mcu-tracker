@@ -334,10 +334,21 @@ Router.daftar('input', {
           f.dispatchEvent(new Event('change'));
           return daftar.length;
         };
+        /* karyawan di dokumen → pilih otomatis bila formulir belum memilih karyawan */
+        var kr = r.karyawan || {}, dok = kr.dokumen || {}, ck = kr.cocok, infoK = '';
+        var labelDok = esc([dok.nama, dok.noid].filter(String).join(' · '));
+        if (ck && !id && !f.NoID.value) {
+          var kk = kar.filter(function (k) { return String(k.NoID) === String(ck.NoID); })[0];
+          if (kk) { pilih(kk); infoK = '<br>' + ikon('user-check') + ' Karyawan dipilih otomatis dari ' + (ck.cara === 'NoID' ? 'NoID' : 'nama') + ' di dokumen: <b>' + esc(kk.Nama) + ' (' + esc(kk.NoID) + ')</b>. Pastikan sudah benar.'; }
+        } else if (ck && f.NoID.value && String(ck.NoID) !== String(f.NoID.value)) {
+          infoK = '<br><b style="color:var(--unfit)">' + ikon('triangle-alert') + ' Dokumen ini atas nama ' + esc(ck.Nama) + ' (' + esc(ck.NoID) + '), bukan karyawan yang dipilih.</b>';
+        } else if (!ck && labelDok && !f.NoID.value) {
+          infoK = '<br>' + ikon('user-x') + ' Dokumen atas nama <b>' + labelDok + '</b> belum ditemukan di menu Karyawan. Pilih karyawan secara manual, atau daftarkan dulu lewat Karyawan → Tambah Karyawan.';
+        }
         var tampil = function (n) {
           oh.hidden = false;
           oh.innerHTML = '<div class="catatan ' + (n ? 'info' : 'warn') + '" style="margin-bottom:12px">' + ikon(n ? 'scan-text' : 'triangle-alert') + '<span>' +
-            (n ? '<b>' + n + ' nilai terisi dari scan</b> (ditandai kuning). Periksa sekali lagi dengan berkas aslinya sebelum menyimpan.' : 'Tidak ada nilai baru yang bisa dibaca dari berkas ini. Pastikan scan tegak, jelas, dan tidak buram.') +
+            (n ? '<b>' + n + ' nilai terisi dari scan</b> (ditandai kuning). Periksa sekali lagi dengan berkas aslinya sebelum menyimpan.' : 'Tidak ada nilai baru yang bisa dibaca dari berkas ini. Pastikan scan tegak, jelas, dan tidak buram.') + infoK +
             (r.teks ? '<details style="margin-top:6px"><summary>Lihat teks hasil baca</summary><pre class="ocr-teks"></pre></details>' : '') + '</span></div>';
           var pre = $('.ocr-teks', oh); if (pre) pre.textContent = r.teks;
           Toast.tampil(n ? n + ' nilai terisi · periksa sebelum simpan' : 'Tidak ada nilai yang terbaca', !n);
@@ -507,7 +518,7 @@ function lapRekap(ctx, s, kepalaL) {
     if (ctx.basi()) return;
     var rows = d.rows;
     ctx.el.innerHTML = kepalaL + '<div class="kartu filter tak-cetak" style="padding:14px 16px"><select class="inp" id="rPer" style="max-width:280px">' + pilihanPeriode(f.jenis + ':' + f.nilai) + '</select><select class="inp" id="rDept" style="max-width:200px">' + opsi(M().Departemen, f.dept, 'Semua Departemen') + '</select><select class="inp" id="rSt" style="max-width:200px">' + opsi(M().Status, f.status, 'Semua Status') + '</select><select class="inp" id="rKat" style="max-width:200px">' + opsi(M().Kategori, f.kategori, 'Semua Kategori') + '</select>' +
-      '<span style="flex:1"></span><button class="btn" id="xls">' + ikon('file-spreadsheet') + 'Unduh Excel</button><button class="btn" id="pdf">' + ikon('printer') + 'Cetak / PDF</button></div>' +
+      '<span style="flex:1"></span><button class="btn" id="xls">' + ikon('file-spreadsheet') + 'Unduh Excel (Summary MCU)</button><button class="btn" id="pdf">' + ikon('printer') + 'Cetak / PDF</button></div>' +
       '<div class="kartu rapat mt"><div class="halaman-nav" style="border-bottom:1px solid var(--line)"><b>' + rows.length + ' pemeriksaan · ' + esc(d.periode.label) + '</b><span class="muted kecil">Kolom lengkap ada di berkas Excel</span></div>' +
       (rows.length ? '<div class="tabel-w"><table class="t"><thead><tr><th>Tgl MCU</th><th>NoID</th><th>Nama</th><th>Departemen</th><th>Kategori</th><th>BMI</th><th>Gula</th><th>TD</th><th>LDL</th><th>TC</th><th>Risiko</th><th>Status</th><th>Berikutnya</th></tr></thead><tbody>' +
         rows.map(function (r) { var fl = function (v, fg) { return '<td class="num" style="' + (fg === 'Ya' ? 'color:var(--unfit);font-weight:600' : '') + '">' + (v === '' ? '–' : esc(v)) + '</td>'; }; return '<tr class="klik" data-noid="' + esc(r.NoID) + '"><td class="num">' + tglId(r.TglMCU) + '</td><td class="num muted">' + esc(r.NoID) + '</td><td class="nama">' + esc(r.Nama) + '</td><td>' + esc(r.Departemen) + '</td><td>' + esc(r.Kategori) + '</td>' + fl(r.BMI, r.FlagBMI) + fl(r.GulaDarah, r.FlagGula) + '<td class="num">' + (r.Sistolik || '–') + '/' + (r.Diastolik || '–') + '</td>' + fl(r.LDL, r.FlagLDL) + fl(r.TotalKolesterol, r.FlagTC) + '<td>' + barRisiko(r.JmlFaktorRisiko === '' ? '' : +r.JmlFaktorRisiko) + '</td><td>' + lencana(r.Status) + '</td><td class="num">' + tglId(r.TglMCUBerikutnya) + '</td></tr>'; }).join('') + '</tbody></table></div>' : kosong('Tidak ada data MCU untuk filter ini.', 'file-spreadsheet')) + '</div>';
@@ -517,8 +528,8 @@ function lapRekap(ctx, s, kepalaL) {
     $('#pdf', ctx.el).onclick = function () { window.print(); };
     $('#xls', ctx.el).onclick = function () {
       if (!rows.length) return Toast.tampil('Tidak ada data untuk diunduh.', true);
-      var blob = XLSXMini.tulis('Rekap MCU', KOLOM_REKAP.map(function (k) { return k[1]; }), rows.map(function (r) { return KOLOM_REKAP.map(function (k) { var v = r[k[0]]; return v === '' || v == null ? '' : (typeof v === 'number' ? v : (/^-?\d+(\.\d+)?$/.test(v) && ['NoID', 'IDMCU'].indexOf(k[0]) < 0 ? +v : v)); }); }));
-      unduhBlob(blob, 'Rekap MCU ' + f.nilai + '.xlsx'); Toast.tampil('Berkas Excel diunduh');
+      var thn = String(f.nilai).slice(0, 4), blob = XLSXMini.tulisKaya(XLSXMini.susunSummaryMcu(rows, { judul: 'Summary MCU ' + (/^\d{4}$/.test(thn) ? thn : '') + ' · ' + d.periode.label, nama: 'MASTER SUMMARY ' + (/^\d{4}$/.test(thn) ? thn : ''), ambang: M().Ambang }));
+      unduhBlob(blob, 'SUMMARY MCU ' + f.nilai + '.xlsx'); Toast.tampil('Berkas Excel (format Summary MCU) diunduh');
     };
   });
 }

@@ -86,8 +86,10 @@
     'Audiometri : Normal', 'Spirometri : Normal', 'Rontgen Thorax : Cor dan pulmo dalam batas normal', 'Urinalisa : Dalam batas normal', 'Hematologi : Normal'].join('\n');
   function jawab(req) {
     if (req.action === 'ocr.baca') {
-      var hasil = B.uraiHasilMcu_(CONTOH_SCAN);
-      return { ok: true, data: { nilai: hasil.nilai, sumber: hasil.sumber, jumlah: hasil.jumlah, teks: '[Mode demo: berkas Anda tidak dibaca. Ini contoh teks scan fiktif.]\n\n' + CONTOH_SCAN } };
+      var daftar = (post({ action: 'karyawan.list', token: req.token, payload: {} }).data || []), k0 = daftar[0] || {};
+      var teks = CONTOH_SCAN.replace('Nama : Pasien Contoh', 'Nama : ' + (k0.Nama || 'Pasien Contoh') + '\nID Karyawan : ' + (k0.NoID || '-'));
+      var hasil = B.uraiHasilMcu_(teks);
+      return { ok: true, data: { nilai: hasil.nilai, sumber: hasil.sumber, jumlah: hasil.jumlah, karyawan: B.cocokKaryawanOcr_(hasil.identitas, daftar), teks: '[Mode demo: berkas Anda tidak dibaca. Ini contoh teks scan fiktif atas nama karyawan pertama di daftar.]\n\n' + teks } };
     }
     if (DOK[req.action]) return { ok: false, error: { code: 'DEMO', message: 'Mode demo: pembuatan PDF/Word lewat Google Docs hanya berjalan di server asli. Pratinjau dan Cetak tetap bisa dipakai.' } };
     var nAwal = g.__hitung.email.length, res = post(req);

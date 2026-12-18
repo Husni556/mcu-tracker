@@ -136,6 +136,106 @@
     ]);
   }
 
+  /**
+   * tulisKaya({ nama, baris: [[sel]], gabung: ['A1:C3'], lebar: [n…], beku: 'E6', tinggi: {5: 48} }) → Blob .xlsx
+   * sel: nilai biasa, atau { v, f (rumus tanpa '='), s (gaya), tgl: 'yyyy-mm-dd' }.
+   * Gaya: 1 judul · 2 kepala · 3 isi · 4 isi tanggal · 5 isi "Ya" (merah) · 6 kepala grup.
+   */
+  function serialTgl(t) { var m = String(t).match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? (Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(1899, 11, 30)) / 864e5 : null; }
+  function tulisKaya(o) {
+    var xml = '';
+    o.baris.forEach(function (r, i) {
+      var t = o.tinggi && o.tinggi[i + 1];
+      xml += '<row r="' + (i + 1) + '"' + (t ? ' ht="' + t + '" customHeight="1"' : '') + '>';
+      (r || []).forEach(function (c, j) {
+        if (c === null || c === undefined) return;
+        if (typeof c !== 'object') c = { v: c };
+        var ref = namaKolom(j) + (i + 1), st = c.s ? ' s="' + c.s + '"' : '', v = c.v;
+        if (c.tgl) { var n = serialTgl(c.tgl); if (n === null) { v = c.tgl; } else { xml += '<c r="' + ref + '" s="' + (c.s || 4) + '"><v>' + n + '</v></c>'; return; } }
+        if (c.f) { var num = typeof v === 'number' && isFinite(v); xml += '<c r="' + ref + '"' + st + (num ? '' : ' t="str"') + '><f>' + esc(c.f) + '</f>' + (v === '' || v == null ? '' : '<v>' + esc(v) + '</v>') + '</c>'; return; }
+        if (v === '' || v == null) { if (c.s) xml += '<c r="' + ref + '"' + st + '/>'; return; }
+        if (typeof v === 'number' && isFinite(v)) xml += '<c r="' + ref + '"' + st + '><v>' + v + '</v></c>';
+        else xml += '<c r="' + ref + '" t="inlineStr"' + st + '><is><t xml:space="preserve">' + esc(v) + '</t></is></c>';
+      });
+      xml += '</row>';
+    });
+    var lebar = (o.lebar || []).map(function (w, j) { return '<col min="' + (j + 1) + '" max="' + (j + 1) + '" width="' + w + '" customWidth="1"/>'; }).join('');
+    var gabung = (o.gabung || []).length ? '<mergeCells count="' + o.gabung.length + '">' + o.gabung.map(function (g) { return '<mergeCell ref="' + g + '"/>'; }).join('') + '</mergeCells>' : '';
+    var beku = '';
+    if (o.beku) { var m = o.beku.match(/^([A-Z]+)(\d+)$/), kol = 0; for (var q = 0; q < m[1].length; q++) kol = kol * 26 + m[1].charCodeAt(q) - 64; beku = '<pane xSplit="' + (kol - 1) + '" ySplit="' + (+m[2] - 1) + '" topLeftCell="' + o.beku + '" activePane="bottomRight" state="frozen"/>'; }
+    var nm = esc(String(o.nama).slice(0, 31).replace(/[\\\/\?\*\[\]:]/g, ' '));
+    var garis = '<border><left style="thin"><color rgb="FF9CA3AF"/></left><right style="thin"><color rgb="FF9CA3AF"/></right><top style="thin"><color rgb="FF9CA3AF"/></top><bottom style="thin"><color rgb="FF9CA3AF"/></bottom><diagonal/></border>';
+    var gaya = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+      '<numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/></numFmts>' +
+      '<fonts count="4"><font><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="14"/><color rgb="FF00685B"/><name val="Calibri"/></font><font><b/><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FFDC2626"/><name val="Calibri"/></font></fonts>' +
+      '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE6F4F1"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF4CC"/></patternFill></fill></fills>' +
+      '<borders count="2"><border/>' + garis + '</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+      '<cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+      '<xf fontId="1" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+      '<xf fontId="2" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
+      '<xf borderId="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>' +
+      '<xf numFmtId="164" borderId="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+      '<xf fontId="3" borderId="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+      '<xf fontId="2" fillId="3" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+      '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+    return zip([
+      { nama: '[Content_Types].xml', isi: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>' },
+      { nama: '_rels/.rels', isi: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+      { nama: 'xl/workbook.xml', isi: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="' + nm + '" sheetId="1" r:id="rId1"/></sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>' },
+      { nama: 'xl/_rels/workbook.xml.rels', isi: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
+      { nama: 'xl/styles.xml', isi: gaya },
+      { nama: 'xl/worksheets/sheet1.xml', isi: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0">' + beku + '</sheetView></sheetViews><cols>' + lebar + '</cols><sheetData>' + xml + '</sheetData>' + gabung + '</worksheet>' }
+    ]);
+  }
+
+  /**
+   * Susun lembar persis format "MASTER SUMMARY 2026" (kolom A–AQ, kepala grup baris 4, kepala baris 5, data mulai baris 6,
+   * rumus flag & jumlah faktor risiko seperti berkas asli). rows = hasil lap.rekap; ambang = Master.Ambang.
+   */
+  var KEPALA_SUMMARY = ['Nama', 'No ID (B/N)', 'Kategori MCU', 'Job Description', 'Departement/Section', 'MCU Place', 'DOB', 'Usia', 'Jenis Kelamin (L/P)', 'MCU Date',
+    'Visus (Ya/Tidak) ', 'Resiko Merokok (Ya/Tidak) ', 'Blood Group', 'BMI', 'bmi>25 (Ya/Tidak)', 'Gula Darah', 'Gula Darah>110 (Ya/Tidak)', 'Sistolik', 'Diastolik',
+    'Sistolik>130, Diastolik>80 (Ya/Tidak)', 'LDL Chloesterol', 'Total Cholesterol', 'LDL>150, Total Cholesterol>200 (Ya/Tidak)', 'JML Faktor Risiko', 'Tipe MCU',
+    'Audiometry (Normal/Ubnormal)', 'Spirometry (Normal/Ubnormal)', 'X-Ray (Normal/Ubnormal)', 'Lab Urin (Normal/Ubnormal)', 'Lab Darah (Normal/Ubnormal)',
+    'Tanggal keluar Verif', 'FIT/FU', 'Recomendation / Comment (FOLLOW UP 1)', 'FOLLOW UP 2', 'FOLLOW UP 3', 'FOLLOW UP 4', 'FOLLOW UP 5', 'FOLLOW UP 6', 'FOLLOW UP 7',
+    'FOLLOW UP 8', 'FOLLOW UP DATE', 'FIT/FU', 'KET'];
+  function susunSummaryMcu(rows, opsi) {
+    opsi = opsi || {}; var A = opsi.ambang || {}, ab = function (k, d) { var v = +A[k]; return isFinite(v) && v > 0 ? v : d; };
+    var tBMI = ab('BMI', 25), tGD = ab('GulaDarah', 110), tSi = ab('Sistolik', 130), tDi = ab('Diastolik', 80), tLDL = ab('LDL', 150), tTC = ab('TotalKolesterol', 200);
+    var kep = KEPALA_SUMMARY.slice();
+    kep[14] = 'bmi>' + tBMI + ' (Ya/Tidak)'; kep[16] = 'Gula Darah>' + tGD + ' (Ya/Tidak)'; kep[19] = 'Sistolik>' + tSi + ', Diastolik>' + tDi + ' (Ya/Tidak)'; kep[22] = 'LDL>' + tLDL + ', Total Cholesterol>' + tTC + ' (Ya/Tidak)';
+    var angka = function (v) { if (v === '' || v == null) return ''; var n = +String(v).replace(',', '.'); return isFinite(n) ? n : v; };
+    var ya = function (v) { return v === 'Ya' ? { v: 'Ya', s: 5 } : v; };
+    var flagS = function (f, v) { return { f: f, v: v || '', s: v === 'Ya' ? 5 : 3 }; };
+    var gab = function (a, b) { return a === 'Ya' || b === 'Ya' ? 'Ya' : (a || b ? 'Tidak' : ''); };
+    var jk = function (v) { return /^p/i.test(v || '') ? 'Perempuan' : v ? 'Laki - Laki' : ''; };
+    var teksFU = function (x) { return [x.Tindakan, x.Hasil && x.Hasil !== 'Masih FU' ? '→ ' + x.Hasil : ''].filter(String).join(' '); };
+    var baris = [[{ v: opsi.judul || 'Summary MCU', s: 1 }], [], [], [], kep.map(function (h) { return { v: h, s: 2 }; })];
+    var grup = []; for (var g = 0; g < kep.length; g++) grup.push({ v: '', s: 2 });
+    grup[13] = { v: 'BMI', s: 6 }; grup[14] = { v: '', s: 6 }; grup[15] = { v: 'Gula Darah', s: 6 }; grup[16] = { v: '', s: 6 };
+    grup[17] = { v: 'Tekanan Darah', s: 6 }; grup[18] = { v: '', s: 6 }; grup[19] = { v: '', s: 6 }; grup[20] = { v: 'Lemak Darah', s: 6 }; grup[21] = { v: '', s: 6 }; grup[22] = { v: '', s: 6 };
+    baris[3] = grup;
+    rows.forEach(function (r, i) {
+      var n = i + 6, c = function (v) { return { v: v == null ? '' : v, s: 3 }; }, tg = function (t) { return t ? { tgl: t, s: 4 } : { v: '', s: 3 }; };
+      var fu = (r.FU || []).slice(0, 8), fuKol = [];
+      for (var k = 0; k < 8; k++) fuKol.push(c(fu[k] ? teksFU(fu[k]) : (k === 0 ? (r.Rekomendasi || '') : '')));
+      var akhir = r.Status || '', awal = r.PernahFU === 'Ya' && ['FU', 'Temporary UNFIT', 'UNFIT'].indexOf(akhir) < 0 ? 'FU' : akhir;
+      var tglFU = fu.length ? fu[fu.length - 1].Tanggal : '';
+      var noid = /^\d+$/.test(String(r.NoID)) ? +r.NoID : r.NoID;
+      baris.push([c(r.Nama), c(noid), c(r.Kategori), c(r.Jabatan), c(r.Departemen), c(r.TempatMCU), tg(r.TglLahir),
+        { f: 'IF(G' + n + '="","",DATEDIF(G' + n + ',TODAY(),"y")&" TAHUN")', v: r.Usia !== '' && r.Usia != null ? r.Usia + ' TAHUN' : '', s: 3 },
+        c(jk(r.JenisKelamin)), tg(r.TglMCU), c(r.Visus), Object.assign(c(r.Merokok), r.Merokok === 'Ya' ? { s: 5 } : {}), c(r.GolDarah),
+        c(angka(r.BMI)), flagS('IF(N' + n + '="","",IF(N' + n + '>' + tBMI + ',"Ya","Tidak"))', r.FlagBMI),
+        c(angka(r.GulaDarah)), flagS('IF(P' + n + '="","",IF(P' + n + '>' + tGD + ',"Ya","Tidak"))', r.FlagGula),
+        c(angka(r.Sistolik)), c(angka(r.Diastolik)), flagS('IF(AND(R' + n + '="",S' + n + '=""),"",IF(OR(R' + n + '>' + tSi + ',S' + n + '>' + tDi + '),"Ya","Tidak"))', gab(r.FlagSistolik, r.FlagDiastolik)),
+        c(angka(r.LDL)), c(angka(r.TotalKolesterol)), flagS('IF(AND(U' + n + '="",V' + n + '=""),"",IF(OR(U' + n + '>' + tLDL + ',V' + n + '>' + tTC + '),"Ya","Tidak"))', gab(r.FlagLDL, r.FlagTC)),
+        { f: 'COUNTIF(L' + n + ':W' + n + ',"Ya")', v: angka(r.JmlFaktorRisiko) === '' ? 0 : angka(r.JmlFaktorRisiko), s: 3 }, c(r.TipeMCU),
+        c(r.Audiometri), c(r.Spirometri), c(r.XRay), c(r.LabUrin), c(r.LabDarah), tg(r.TglEmailVerifikasi), c(awal)]
+        .concat(fuKol, [tg(tglFU), c(akhir), r.TglPenutupan ? tg(r.TglPenutupan) : c(r.KeteranganRujukan || '')]));
+    });
+    var lebar = [26, 12, 12, 22, 24, 18, 11, 11, 12, 11, 14, 11, 8, 8, 11, 9, 11, 9, 9, 14, 9, 10, 15, 9, 10, 12, 12, 12, 12, 12, 11, 10, 34, 22, 22, 18, 18, 18, 18, 18, 12, 10, 14];
+    return { nama: opsi.nama || 'MASTER SUMMARY', baris: baris, gabung: ['A1:AQ3', 'N4:O4', 'P4:Q4', 'R4:T4', 'U4:W4'], lebar: lebar, beku: 'E6', tinggi: { 5: 52 } };
+  }
+
   /* ---------- Pemetaan format "MASTER SUMMARY 2026" berdasarkan NAMA header */
   function norm(s) { return String(s == null ? '' : s).toLowerCase().replace(/\s+/g, ' ').trim(); }
   var PETA = [
@@ -212,5 +312,5 @@
     return { baris: hasil, kolomDikenali: dikenali, barisHeader: hi + 1, peta: idx, kolomFU: fu.length, kolomStatus: status.length };
   }
 
-  return { baca: baca, tulis: tulis, petakanMasterSummary: petakanMasterSummary };
+  return { baca: baca, tulis: tulis, tulisKaya: tulisKaya, susunSummaryMcu: susunSummaryMcu, petakanMasterSummary: petakanMasterSummary };
 }));
