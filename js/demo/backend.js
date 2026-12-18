@@ -1,7 +1,7 @@
 /* DIBUAT OTOMATIS oleh tools/bangun-demo.js dari folder backend/. Jangan diedit manual.
  * Hanya dimuat saat mode demo. Tidak ada data asli di sini. */
 window.MCUBackend = function (g) {
-  var SpreadsheetApp = g.SpreadsheetApp, CacheService = g.CacheService, PropertiesService = g.PropertiesService, LockService = g.LockService, Utilities = g.Utilities, Session = g.Session, ContentService = g.ContentService, HtmlService = g.HtmlService, MailApp = g.MailApp, UrlFetchApp = g.UrlFetchApp, DriveApp = g.DriveApp, ScriptApp = g.ScriptApp, Logger = g.Logger, DocumentApp = g.DocumentApp;
+  var SpreadsheetApp = g.SpreadsheetApp, CacheService = g.CacheService, PropertiesService = g.PropertiesService, LockService = g.LockService, Utilities = g.Utilities, Session = g.Session, ContentService = g.ContentService, HtmlService = g.HtmlService, MailApp = g.MailApp, UrlFetchApp = g.UrlFetchApp, DriveApp = g.DriveApp, ScriptApp = g.ScriptApp, Logger = g.Logger, DocumentApp = g.DocumentApp, Drive = g.Drive;
 
 /* ===== Config.gs ===== */
 /* =====================================================================
@@ -213,7 +213,7 @@ function registry_() {
   if (_REG) return _REG;
   _REG = {};
   daftarAuth_(_REG); daftarKaryawan_(_REG); daftarMcu_(_REG); daftarDashboard_(_REG);
-  daftarLaporan_(_REG); daftarDokumen_(_REG); daftarImpor_(_REG); daftarPengaturan_(_REG); daftarNotif_(_REG);
+  daftarLaporan_(_REG); daftarDokumen_(_REG); daftarImpor_(_REG); daftarPengaturan_(_REG); daftarNotif_(_REG); daftarOcr_(_REG);
   return _REG;
 }
 function aksi_(nama) { return registry_()[nama]; }
@@ -1977,11 +1977,7 @@ function setupAppEnvironment() {
     }
   });
 
-  /* 4. Template dokumen (master tidak pernah diubah sistem; admin boleh mendesain ulang) */
-  if (!fileAda_(prop_('TEMPLATE_SURAT_FIT'))) { setPropSegera_('TEMPLATE_SURAT_FIT', buatTemplateSuratFit_(folderTpl)); Logger.log('📝 Template Surat Fit dibuat.'); }
-  if (!fileAda_(prop_('TEMPLATE_KUARTAL'))) { setPropSegera_('TEMPLATE_KUARTAL', buatTemplateKuartal_(folderTpl)); Logger.log('📝 Template Laporan Kuartal dibuat.'); }
-
-  /* 5. Rahasia (dibangkitkan otomatis, tidak menimpa yang sudah ada) */
+  /* 4. Rahasia (dibangkitkan otomatis, tidak menimpa yang sudah ada) */
   secret_('SESSION_SECRET'); secret_('QR_SECRET');
   if (!prop_('ALLOWED_DOMAIN')) setPropSegera_('ALLOWED_DOMAIN', DOMAIN_BAWAAN);
   if (!prop_('EMERGENCY_PASS_HASH')) {
@@ -1990,6 +1986,15 @@ function setupAppEnvironment() {
     Logger.log('🔐 AKSES DARURAT (catat sekarang — hanya tampil sekali di log ini):');
     Logger.log('   Nama pengguna : darurat');
     Logger.log('   Kata sandi    : ' + sandi);
+  }
+
+  /* 5. Template dokumen (master tidak pernah diubah sistem; admin boleh mendesain ulang).
+   *    Dibuat SETELAH rahasia, agar galat Google Docs tidak menghalangi sandi darurat tercetak. */
+  try {
+    if (!fileAda_(prop_('TEMPLATE_SURAT_FIT'))) { setPropSegera_('TEMPLATE_SURAT_FIT', buatTemplateSuratFit_(folderTpl)); Logger.log('📝 Template Surat Fit dibuat.'); }
+    if (!fileAda_(prop_('TEMPLATE_KUARTAL'))) { setPropSegera_('TEMPLATE_KUARTAL', buatTemplateKuartal_(folderTpl)); Logger.log('📝 Template Laporan Kuartal dibuat.'); }
+  } catch (e) {
+    Logger.log('⚠️ Template dokumen belum dibuat (' + e.message + '). Aplikasi tetap bisa dipakai; jalankan setupAppEnvironment lagi nanti.');
   }
 
   /* 6. Pemicu waktu */
@@ -2075,14 +2080,16 @@ function gayaDok_(body) {
   var g = {}; g[DocumentApp.Attribute.FONT_FAMILY] = 'Arial'; g[DocumentApp.Attribute.FONT_SIZE] = 10.5; body.setAttributes(g);
 }
 function tabelPolos_(t) { t.setBorderWidth(0); return t; }
+/* Paragraph.setText() di Apps Script tidak mengembalikan paragraf (void), jadi tidak boleh dirangkai. */
+function teksPar_(par, s) { par.setText(s); return par; }
 
 function buatTemplateSuratFit_(folder) {
   var doc = DocumentApp.create('Template — Surat Keterangan Fit to Work'), body = doc.getBody();
   gayaDok_(body);
   var kop = tabelPolos_(body.appendTable([['', '']]));
-  kop.getCell(0, 0).setWidth(80).getChild(0).asParagraph().setText('{{LOGO}}');
+  teksPar_(kop.getCell(0, 0).setWidth(80).getChild(0).asParagraph(), '{{LOGO}}');
   var kanan = kop.getCell(0, 1);
-  kanan.getChild(0).asParagraph().setText('{{NAMA_PERUSAHAAN}}').editAsText().setBold(true).setFontSize(15).setForegroundColor('#00685B');
+  teksPar_(kanan.getChild(0).asParagraph(), '{{NAMA_PERUSAHAAN}}').editAsText().setBold(true).setFontSize(15).setForegroundColor('#00685B');
   kanan.appendParagraph('{{ALAMAT}}').editAsText().setFontSize(9).setForegroundColor('#6B7280').setBold(false);
   body.appendHorizontalRule();
   var j = body.appendParagraph('SURAT KETERANGAN FIT TO WORK'); j.setAlignment(DocumentApp.HorizontalAlignment.CENTER).editAsText().setBold(true).setFontSize(14);
@@ -2098,11 +2105,11 @@ function buatTemplateSuratFit_(folder) {
   body.appendParagraph('Surat keterangan ini berlaku sampai dengan {{BERLAKU_SAMPAI}} atau sampai hasil Medical Check Up berikutnya, mana yang lebih dahulu.').editAsText().setBold(false).setFontSize(10.5).setForegroundColor('#1F2937');
   body.appendParagraph('');
   var ttd = tabelPolos_(body.appendTable([['', '']]));
-  var qr = ttd.getCell(0, 0); qr.getChild(0).asParagraph().setText('{{QR}}');
+  var qr = ttd.getCell(0, 0); teksPar_(qr.getChild(0).asParagraph(), '{{QR}}');
   qr.appendParagraph('Pindai untuk cek keaslian').editAsText().setFontSize(8).setForegroundColor('#6B7280');
   qr.appendParagraph('Kode: {{KODE_VERIFIKASI}}').editAsText().setFontSize(8).setForegroundColor('#6B7280');
   var tt = ttd.getCell(0, 1);
-  tt.getChild(0).asParagraph().setText('{{KOTA}}, {{TANGGAL}}').setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+  teksPar_(tt.getChild(0).asParagraph(), '{{KOTA}}, {{TANGGAL}}').setAlignment(DocumentApp.HorizontalAlignment.CENTER);
   tt.appendParagraph('{{PENANDATANGAN_JABATAN}}').setAlignment(DocumentApp.HorizontalAlignment.CENTER);
   tt.appendParagraph('\n\n');
   tt.appendParagraph('{{PENANDATANGAN_NAMA}}').setAlignment(DocumentApp.HorizontalAlignment.CENTER).editAsText().setBold(true).setUnderline(true);
@@ -2115,8 +2122,8 @@ function buatTemplateKuartal_(folder) {
   var doc = DocumentApp.create('Template — Laporan Pengelolaan Kesehatan Kerja'), body = doc.getBody();
   gayaDok_(body);
   var kop = tabelPolos_(body.appendTable([['', '']]));
-  kop.getCell(0, 0).setWidth(70).getChild(0).asParagraph().setText('{{LOGO}}');
-  kop.getCell(0, 1).getChild(0).asParagraph().setText('Laporan Pengelolaan Kesehatan Kerja').editAsText().setBold(true).setFontSize(15).setForegroundColor('#00685B');
+  teksPar_(kop.getCell(0, 0).setWidth(70).getChild(0).asParagraph(), '{{LOGO}}');
+  teksPar_(kop.getCell(0, 1).getChild(0).asParagraph(), 'Laporan Pengelolaan Kesehatan Kerja').editAsText().setBold(true).setFontSize(15).setForegroundColor('#00685B');
   kop.getCell(0, 1).appendParagraph('{{PERIODE_LABEL}}').editAsText().setBold(false).setFontSize(10).setForegroundColor('#1F2937');
   kop.getCell(0, 1).appendParagraph('Kode dokumen: {{KODE_DOKUMEN}}').editAsText().setFontSize(8.5).setForegroundColor('#6B7280');
   body.appendHorizontalRule();
@@ -2137,11 +2144,148 @@ function buatTemplateKuartal_(folder) {
   teks('{{TABEL_TTD}}');
   teks('');
   var v = tabelPolos_(body.appendTable([['', '']]));
-  v.getCell(0, 0).setWidth(80).getChild(0).asParagraph().setText('{{QR}}');
-  v.getCell(0, 1).getChild(0).asParagraph().setText('Dokumen diterbitkan oleh MCU Tracker. Cek keaslian: {{URL_VERIFIKASI}}').editAsText().setFontSize(8).setForegroundColor('#6B7280');
+  teksPar_(v.getCell(0, 0).setWidth(80).getChild(0).asParagraph(), '{{QR}}');
+  teksPar_(v.getCell(0, 1).getChild(0).asParagraph(), 'Dokumen diterbitkan oleh MCU Tracker. Cek keaslian: {{URL_VERIFIKASI}}').editAsText().setFontSize(8).setForegroundColor('#6B7280');
   doc.saveAndClose();
   DriveApp.getFileById(doc.getId()).moveTo(folder);
   return doc.getId();
+}
+
+
+/* ===== Ocr.gs ===== */
+/* =====================================================================
+ * Ocr.gs — Baca hasil MCU dari file scan (PDF/JPG/PNG) dengan OCR Google Drive,
+ * lalu ambil angka & hasil pemeriksaan untuk MENGISI formulir Input MCU.
+ * Tidak menyimpan apa pun ke database: Admin tetap memeriksa lalu klik Simpan.
+ * File sementara (Google Docs hasil OCR) langsung dihapus. Data tidak keluar dari akun Google ini.
+ * Butuh layanan lanjutan "Drive API" (v3) — sudah dideklarasikan di appsscript.json.
+ * ===================================================================== */
+
+function daftarOcr_(R) {
+  R['ocr.baca'] = { roles: [PERAN.ADMIN], tulis: true, fn: ocrBaca_ };   // tulis: tidak digabung batch & tidak diulang otomatis
+}
+
+function ocrBaca_(ctx, p) {
+  var b = p.berkas || {}, mime = String(b.mime || '');
+  wajib_(/^(application\/pdf|image\/(jpeg|png))$/.test(mime), 'File harus PDF, JPG, atau PNG.', { Scan: 'Format harus PDF/JPG/PNG' });
+  var bytes = Utilities.base64Decode(String(b.b64 || ''));
+  wajib_(bytes.length && bytes.length <= MAKS_UNGGAH_BYTE, 'Ukuran file maksimal 5 MB.', { Scan: 'Maksimal 5 MB' });
+  var teks = ocrTeks_(Utilities.newBlob(bytes, mime, 'ocr-mcu'));
+  var hasil = uraiHasilMcu_(teks);
+  hasil.teks = teks.slice(0, 6000);
+  catatLog_(ctx, 'baca scan', 'MCU', '', { nilai: Object.keys(hasil.nilai).length });   // tanpa isi medis
+  return hasil;
+}
+
+/* OCR: unggah sebagai Google Docs (Drive mengenali teks), baca teksnya, lalu hapus file sementara. */
+function ocrTeks_(blob) {
+  if (typeof Drive === 'undefined' || !Drive.Files) throw galat_('SERVER', 'Layanan Drive API belum aktif. Di Apps Script: Layanan (+) → Drive API → Tambahkan, lalu deploy versi baru.');
+  var id = null;
+  try {
+    var f = Drive.Files.create({ name: 'ocr-sementara-' + Date.now(), mimeType: 'application/vnd.google-apps.document' }, blob, { ocrLanguage: 'id', fields: 'id' });
+    id = f.id;
+    return DocumentApp.openById(id).getBody().getText() || '';
+  } catch (e) {
+    if (e.code) throw e;
+    throw galat_('SERVER', 'OCR gagal: ' + e.message + '. Coba foto yang lebih jelas atau PDF asli dari klinik.');
+  } finally {
+    if (id) { try { Drive.Files.remove(id); } catch (e2) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e3) { } } }
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Pengurai teks hasil MCU (murni — diuji di Node). Mengembalikan
+ * { nilai: {BMI, GulaDarah, Sistolik, Diastolik, LDL, TotalKolesterol, Visus, Merokok, Audiometri, …, TglMCU, TempatMCU},
+ *   sumber: { kolom: 'baris teks asal' } }
+ * Hanya nilai yang yakin terbaca yang diisi; sisanya dibiarkan kosong.
+ * ------------------------------------------------------------------- */
+var BULAN_OCR_ = { jan: 1, januari: 1, january: 1, feb: 2, februari: 2, february: 2, mar: 3, maret: 3, march: 3, apr: 4, april: 4, mei: 5, may: 5, jun: 6, juni: 6, june: 6,
+  jul: 7, juli: 7, july: 7, agu: 8, agt: 8, ags: 8, agustus: 8, aug: 8, august: 8, sep: 9, sept: 9, september: 9, okt: 10, oktober: 10, oct: 10, october: 10,
+  nov: 11, november: 11, des: 12, desember: 12, dec: 12, december: 12 };
+
+function uraiHasilMcu_(teks) {
+  var baris = String(teks || '').replace(/\r/g, '').split('\n').map(function (s) { return s.replace(/\s+/g, ' ').trim(); }).filter(String);
+  var nilai = {}, sumber = {};
+  var angka = function (s) { var m = String(s).match(/(\d{1,3}(?:[.,]\d{1,2})?)/); return m ? +m[1].replace(',', '.') : null; };
+  var isi = function (k, v, asal) { if (v === null || v === undefined || v === '' || nilai[k] !== undefined) return; nilai[k] = v; sumber[k] = asal; };
+  /* teks sesudah label pada baris itu, atau baris berikutnya bila kosong (tabel hasil OCR sering pecah per baris) */
+  /* teks: true → isi teks apa pun pada baris yang sama dipakai (mis. "Spirometri : Restriksi ringan") */
+  var sesudah = function (i, re, teks) { var s = baris[i].replace(re, ' ').replace(/^[\s:=\-–.]+/, '').trim(); return (teks ? /[a-z0-9+]/i.test(s) : /\d|normal|abnormal|negatif|positif|ya|tidak/i.test(s)) ? s : (baris[i + 1] || ''); };
+  var dalamRentang = function (v, a, b) { return v !== null && v >= a && v <= b ? v : null; };
+
+  baris.forEach(function (b, i) {
+    var t = b.toLowerCase(), s;
+    /* Tekanan darah 120/80 */
+    if (/(tekanan darah|tensi|\btd\b|blood pressure|\bbp\b)/.test(t)) {
+      s = sesudah(i, /(tekanan darah|tensi|\btd\b|blood pressure|\bbp\b)/i);
+      var td = s.match(/(\d{2,3})\s*\/\s*(\d{2,3})/);
+      if (td) { isi('Sistolik', dalamRentang(+td[1], 60, 250), b); isi('Diastolik', dalamRentang(+td[2], 30, 150), b); }
+    }
+    if (/(\bbmi\b|\bimt\b|indeks massa tubuh|body mass index)/.test(t)) isi('BMI', dalamRentang(angka(sesudah(i, /(\bbmi\b|\bimt\b|indeks massa tubuh|body mass index)/i)), 10, 60), b);
+    if (/(gula darah|glukosa|glucose|\bgds\b|\bgdp\b|\bgdsewaktu\b|\bgd puasa\b|\bgd2pp\b)/.test(t) && !/2\s*jam|2pp|hba1c/.test(t))
+      isi('GulaDarah', dalamRentang(angka(sesudah(i, /(gula darah( sewaktu| puasa)?|glukosa( darah)?( sewaktu| puasa)?|glucose|\bgds\b|\bgdp\b)/i)), 30, 600), b);
+    if (/\bldl\b/.test(t)) isi('LDL', dalamRentang(angka(sesudah(i, /.*?\bldl\b( ?-? ?(kolesterol|cholesterol|direk|direct|c))?/i)), 20, 400), b);
+    if (/(kolesterol total|total kolesterol|cholesterol total|total cholesterol|^kolesterol\b|^cholesterol\b)/.test(t) && !/\b(ldl|hdl)\b/.test(t))
+      isi('TotalKolesterol', dalamRentang(angka(sesudah(i, /(kolesterol total|total kolesterol|cholesterol total|total cholesterol|kolesterol|cholesterol)/i)), 50, 600), b);
+    if (/(visus|ketajaman penglihatan|visual acuity)/.test(t)) {
+      var vs = sesudah(i, /(visus|ketajaman penglihatan|visual acuity)/i).match(/\d{1,2}\s*\/\s*\d{1,3}(\s*(os|od))?(\s*[,;\/]?\s*(os|od)?\s*\d{1,2}\s*\/\s*\d{1,3}(\s*(os|od)\b)?)?/i);
+      if (vs) isi('Visus', vs[0].replace(/\s+/g, ' '), b);
+    }
+    if (/(merokok|perokok|smok)/.test(t)) { s = sesudah(i, /(riwayat )?(merokok|perokok|smoking|smoker)/i).toLowerCase(); if (/\b(ya|yes|aktif|\+)\b/.test(s)) isi('Merokok', 'Ya', b); else if (/\b(tidak|no|tdk|bukan|-)\b/.test(s)) isi('Merokok', 'Tidak', b); }
+    /* Pemeriksaan penunjang: Normal / Abnormal */
+    [['Audiometri', /(audiometri|audiometry|audiogram)/], ['Spirometri', /(spirometri|spirometry)/], ['XRay', /(rontgen|ro?ntgen|x-?ray|thorax|toraks)/],
+      ['LabUrin', /(urin(alisa|alysis|e)?\b|urinalisis)/], ['LabDarah', /(darah rutin|darah lengkap|hematologi|complete blood|\bcbc\b)/]].forEach(function (p) {
+      if (!p[1].test(t)) return;
+      var h = hasilNormal_(sesudah(i, p[1], true));
+      isi(p[0], h, b);
+    });
+    if (/(mantoux|tuberkulin|tuberculin)/.test(t)) { s = sesudah(i, /(mantoux( test)?|tuberkulin|tuberculin)/i).toLowerCase(); if (/negatif|negative/.test(s)) isi('MantouxTest', 'Negatif', b); else if (/positif|positive/.test(s)) isi('MantouxTest', 'Positif', b); }
+    if (/(logam berat|timbal|\bpb\b|kromium|\bcr\b|heavy metal)/.test(t)) { s = sesudah(i, /(logam berat|heavy metal)/i).toLowerCase(); if (/abnormal|tinggi|meningkat/.test(s)) isi('LogamBerat', 'Abnormal', b); else if (/normal|batas/.test(s)) isi('LogamBerat', 'Dalam Batas Normal', b); }
+    /* Tanggal pemeriksaan */
+    if (/(tanggal|tgl|date)\s*(pemeriksaan|periksa|mcu|of exam|examination|kunjungan)?/.test(t) && nilai.TglMCU === undefined) { var tg = tglOcr_(b) || tglOcr_(baris[i + 1] || ''); if (tg) isi('TglMCU', tg, b); }
+  });
+
+  /* BMI dari tinggi & berat bila tidak tertulis */
+  if (nilai.BMI === undefined) {
+    var tb = null, bb = null, asal = [];
+    baris.forEach(function (b, i) {
+      var t = b.toLowerCase();
+      if (tb === null && /(tinggi badan|\btb\b|height)/.test(t)) { tb = dalamRentang(angka(sesudah(i, /(tinggi badan|\btb\b|height)/i)), 120, 220); if (tb) asal.push(b); }
+      if (bb === null && /(berat badan|\bbb\b|weight)/.test(t)) { bb = dalamRentang(angka(sesudah(i, /(berat badan|\bbb\b|weight)/i)), 30, 250); if (bb) asal.push(b); }
+    });
+    if (tb && bb) isi('BMI', Math.round(bb / Math.pow(tb / 100, 2) * 10) / 10, asal.join(' · ') + ' (dihitung dari TB & BB)');
+  }
+  /* Tanggal: cadangan = tanggal pertama yang wajar di dokumen */
+  if (nilai.TglMCU === undefined) for (var j = 0; j < baris.length; j++) { var tj = tglOcr_(baris[j]); if (tj && tj > '2000-01-01' && tj <= hariIniStr_()) { isi('TglMCU', tj, baris[j] + ' (tanggal pertama di dokumen)'); break; } }
+  if (nilai.TglMCU && nilai.TglMCU > hariIniStr_()) { delete nilai.TglMCU; delete sumber.TglMCU; }
+  /* Klinik / RS dari kop */
+  var kop = baris.slice(0, 8).filter(function (b) { return /^(rs|rsu|rsud|rumah sakit|klinik|clinic|laboratorium|lab\.?|prodia|kimia farma)\b/i.test(b); })[0];
+  if (kop) isi('TempatMCU', kop.replace(/^rumah sakit/i, 'RS').slice(0, 80), kop);
+
+  return { nilai: nilai, sumber: sumber, jumlah: Object.keys(nilai).length };
+}
+
+function hasilNormal_(s) {
+  s = String(s || '').toLowerCase();
+  if (/(abnormal|tidak normal|kelainan|gangguan|penurunan|tuli|restriksi|obstruksi|infiltrat|kardiomegali|bronkitis|tb paru|positif|\+)/.test(s)) return 'Abnormal';
+  if (/(normal|dalam batas|dbn|\bwnl\b|tidak tampak kelainan|tak tampak kelainan|negatif|cor dan pulmo)/.test(s)) return 'Normal';
+  return null;
+}
+
+function tglOcr_(s) {
+  s = String(s || '');
+  var m = s.match(/\b(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4}|\d{2})\b/);
+  if (m) { var y = m[3].length === 2 ? 2000 + +m[3] : +m[3]; return tglValid_(y, +m[2], +m[1]); }
+  m = s.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
+  if (m) return tglValid_(+m[1], +m[2], +m[3]);
+  m = s.match(/\b(\d{1,2})\s*[\-\s]\s*([A-Za-z]{3,9})\.?\s*[\-\s]\s*(\d{4})\b/);
+  if (m && BULAN_OCR_[m[2].toLowerCase()]) return tglValid_(+m[3], BULAN_OCR_[m[2].toLowerCase()], +m[1]);
+  return null;
+}
+function tglValid_(y, mo, d) {
+  if (y < 2000 || y > 2100 || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  var p = function (n) { return (n < 10 ? '0' : '') + n; };
+  return y + '-' + p(mo) + '-' + p(d);
 }
 
 
@@ -4438,5 +4582,5 @@ var qrcode = function() {
 
 
 
-  return { doPost: typeof doPost === 'function' ? doPost : null, doGet: typeof doGet === 'function' ? doGet : null, setupAppEnvironment: typeof setupAppEnvironment === 'function' ? setupAppEnvironment : null, hariIniStr_: typeof hariIniStr_ === 'function' ? hariIniStr_ : null, tambahHari_: typeof tambahHari_ === 'function' ? tambahHari_ : null, tambahBulan_: typeof tambahBulan_ === 'function' ? tambahBulan_ : null, prosesAntrianNotif: typeof prosesAntrianNotif === 'function' ? prosesAntrianNotif : null };
+  return { uraiHasilMcu_: typeof uraiHasilMcu_ === 'function' ? uraiHasilMcu_ : null, doPost: typeof doPost === 'function' ? doPost : null, doGet: typeof doGet === 'function' ? doGet : null, setupAppEnvironment: typeof setupAppEnvironment === 'function' ? setupAppEnvironment : null, hariIniStr_: typeof hariIniStr_ === 'function' ? hariIniStr_ : null, tambahHari_: typeof tambahHari_ === 'function' ? tambahHari_ : null, tambahBulan_: typeof tambahBulan_ === 'function' ? tambahBulan_ : null, prosesAntrianNotif: typeof prosesAntrianNotif === 'function' ? prosesAntrianNotif : null };
 };

@@ -408,3 +408,8 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .putar { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--teal-bg-2, #D3EEE8); border-top-color: var(--teal, #0F9D8A); animation: putar .8s linear infinite; }
 @keyframes putar { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .putar { animation: none; } }
+
+/* isian dari scan OCR */
+.inp.ocr-isi { background: var(--fu-bg); border-color: var(--fu, #E0A100); }
+.ocr-teks { max-height: 220px; overflow: auto; white-space: pre-wrap; font-size: 12px; background: var(--surface-2, #F3F4F6); padding: 8px 10px; border-radius: 8px; margin: 6px 0 0; color: var(--ink); }
+#b2 .kartu-h { flex-wrap: wrap; gap: 8px; }

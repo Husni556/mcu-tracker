@@ -259,7 +259,8 @@ Router.daftar('input', {
         '<div class="fgrid d2 mt">' + inp('TglMCU', 'Tanggal MCU *', 'date', ' max="' + hariIni() + '"') + sel('Kategori', 'Kategori MCU', mm.Kategori) +
         '<div class="f"><label for="iTipeMCU">Tipe MCU</label><input class="inp" id="iTipeMCU" name="TipeMCU" list="dlTipe" value="' + esc(m.TipeMCU || '') + '"><datalist id="dlTipe">' + mm.TipeMCU.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></div>' +
         '<div class="f"><label for="iTempatMCU">Tempat MCU (Klinik/RS)</label><input class="inp" id="iTempatMCU" name="TempatMCU" list="dlKlinik" value="' + esc(m.TempatMCU || '') + '"><datalist id="dlKlinik">' + mm.Klinik.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></div></div></section>' +
-        '<section class="kartu" id="b2"><div class="kartu-h"><h2>' + ikon('stethoscope') + ' Bagian 2: Angka & Pemeriksaan Klinis</h2><span class="muted kecil">15 parameter</span></div><div class="fgrid">' +
+        '<section class="kartu" id="b2"><div class="kartu-h"><h2>' + ikon('stethoscope') + ' Bagian 2: Angka & Pemeriksaan Klinis</h2><button type="button" class="btn sm" id="btnScan" title="Isi otomatis dari PDF/foto hasil MCU klinik">' + ikon('scan-text') + ' Baca dari scan</button><input type="file" id="fileScan" accept="application/pdf,image/jpeg,image/png" hidden></div>' +
+        '<div id="ocrHasil" hidden></div><div class="fgrid">' +
         inp('Visus', 'Visus (OD / OS)') + sel('Merokok', 'Merokok', ['Ya', 'Tidak']) + inp('BMI', 'BMI (kg/m²)', 'number') + inp('GulaDarah', 'Gula Darah (mg/dL)', 'number') + inp('Sistolik', 'TD Sistolik (mmHg)', 'number') + inp('Diastolik', 'TD Diastolik (mmHg)', 'number') +
         inp('LDL', 'LDL (mg/dL)', 'number') + inp('TotalKolesterol', 'Total Kolesterol (mg/dL)', 'number') + sel('Audiometri', 'Audiometri', hasil) + sel('Spirometri', 'Spirometri', hasil) + sel('XRay', 'X-Ray Thorax', hasil) +
         sel('MantouxTest', 'Mantoux Test', ['Negatif', 'Positif']) + sel('LogamBerat', 'Logam Berat', ['Dalam Batas Normal', 'Abnormal']) + sel('LabUrin', 'Lab Urin', hasil) + sel('LabDarah', 'Lab Darah', hasil) +
@@ -318,6 +319,42 @@ Router.daftar('input', {
       ctx.on('click', '[data-bukti]', function (e, b) { e.preventDefault(); sibuk(b, bukaBerkas(b.getAttribute('data-bukti'))); });
       ctx.on('click', '[data-ke]', function (e, b) { $('#' + b.getAttribute('data-ke'), ctx.el).scrollIntoView({ behavior: 'smooth', block: 'start' }); });
       $('#resetF', ctx.el).onclick = function () { Modal.konfirmasi('Reset form?', 'Semua isian yang belum disimpan akan dikosongkan.', 'Reset').then(function (y) { if (y) { location.hash = '#/input'; Router.tampilkan(); } }); };
+      /* baca hasil MCU dari scan (OCR Google Drive) */
+      var fs = $('#fileScan', ctx.el), bs = $('#btnScan', ctx.el), oh = $('#ocrHasil', ctx.el);
+      var LABEL_OCR = { TglMCU: 'Tanggal MCU', TempatMCU: 'Tempat MCU', Visus: 'Visus', Merokok: 'Merokok', BMI: 'BMI', GulaDarah: 'Gula darah', Sistolik: 'Sistolik', Diastolik: 'Diastolik', LDL: 'LDL', TotalKolesterol: 'Total kolesterol', Audiometri: 'Audiometri', Spirometri: 'Spirometri', XRay: 'X-Ray', MantouxTest: 'Mantoux', LogamBerat: 'Logam berat', LabUrin: 'Lab urin', LabDarah: 'Lab darah' };
+      var isiDariScan = function (r) {
+        var nilai = r.nilai || {}, kosong = [], beda = [];
+        Object.keys(nilai).forEach(function (k) {
+          var el = f.elements[k]; if (!el || el.type === 'file') return;
+          var lama = String(el.value || '').trim(), baru = String(nilai[k]);
+          if (!lama) kosong.push(k); else if (lama !== baru) beda.push(k);
+        });
+        var terapkan = function (daftar) {
+          daftar.forEach(function (k) { var el = f.elements[k]; el.value = nilai[k]; el.classList.add('ocr-isi'); });
+          f.dispatchEvent(new Event('change'));
+          return daftar.length;
+        };
+        var tampil = function (n) {
+          oh.hidden = false;
+          oh.innerHTML = '<div class="catatan ' + (n ? 'info' : 'warn') + '" style="margin-bottom:12px">' + ikon(n ? 'scan-text' : 'triangle-alert') + '<span>' +
+            (n ? '<b>' + n + ' nilai terisi dari scan</b> (ditandai kuning). Periksa sekali lagi dengan berkas aslinya sebelum menyimpan.' : 'Tidak ada nilai baru yang bisa dibaca dari berkas ini. Pastikan scan tegak, jelas, dan tidak buram.') +
+            (r.teks ? '<details style="margin-top:6px"><summary>Lihat teks hasil baca</summary><pre class="ocr-teks"></pre></details>' : '') + '</span></div>';
+          var pre = $('.ocr-teks', oh); if (pre) pre.textContent = r.teks;
+          Toast.tampil(n ? n + ' nilai terisi · periksa sebelum simpan' : 'Tidak ada nilai yang terbaca', !n);
+        };
+        if (!beda.length) return tampil(terapkan(kosong));
+        return Modal.konfirmasi('Ganti isian yang sudah ada?', 'Hasil scan berbeda dengan isian sekarang:<ul style="margin:8px 0 0;padding-left:18px">' + beda.map(function (k) { return '<li>' + esc(LABEL_OCR[k] || k) + ': <s>' + esc(f.elements[k].value) + '</s> → <b>' + esc(nilai[k]) + '</b></li>'; }).join('') + '</ul>', 'Ganti').then(function (y) {
+          tampil(terapkan(y ? kosong.concat(beda) : kosong));
+        });
+      };
+      bs.onclick = function () { fs.value = ''; fs.click(); };
+      fs.onchange = function () {
+        var file = fs.files[0]; if (!file) return;
+        if (!/^(application\/pdf|image\/(jpeg|png))$/.test(file.type)) return Toast.tampil('Format harus PDF, JPG, atau PNG.', true);
+        if (file.size > 5242880 && !/^image/.test(file.type)) return Toast.tampil('Ukuran PDF maksimal 5 MB.', true);
+        sibuk(bs, bacaBerkas(file).then(function (b) { return T('ocr.baca', { berkas: b }); }).then(isiDariScan, Toast.galat));
+      };
+      f.addEventListener('input', function (e) { if (e.target.classList) e.target.classList.remove('ocr-isi'); });
       /* simpan */
       var kirim = function (konfirmasi) {
         var v = nilaiForm(f); delete v.Bukti;

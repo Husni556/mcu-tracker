@@ -79,7 +79,16 @@
   if (!g.PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID')) semai();
 
   var DOK = { 'dok.suratFit': 1, 'dok.kuartal': 1 };
+  /* Contoh teks scan (fiktif) untuk mencoba "Baca dari scan" tanpa Google Drive */
+  var CONTOH_SCAN = ['KLINIK CONTOH SEHAT', 'HASIL MEDICAL CHECK UP', 'Nama : Pasien Contoh', 'Tanggal Pemeriksaan : 14/11/2026',
+    'Tinggi Badan : 168 cm', 'Berat Badan : 74 kg', 'Tekanan Darah : 132 / 84 mmHg', 'Visus : 6/6 OD 6/6 OS', 'Riwayat Merokok : Tidak',
+    'Glukosa Darah Sewaktu 118 mg/dL 70 - 140', 'Kolesterol Total 212 mg/dL < 200', 'HDL Kolesterol 48 mg/dL', 'LDL Kolesterol 141 mg/dL < 130',
+    'Audiometri : Normal', 'Spirometri : Normal', 'Rontgen Thorax : Cor dan pulmo dalam batas normal', 'Urinalisa : Dalam batas normal', 'Hematologi : Normal'].join('\n');
   function jawab(req) {
+    if (req.action === 'ocr.baca') {
+      var hasil = B.uraiHasilMcu_(CONTOH_SCAN);
+      return { ok: true, data: { nilai: hasil.nilai, sumber: hasil.sumber, jumlah: hasil.jumlah, teks: '[Mode demo: berkas Anda tidak dibaca. Ini contoh teks scan fiktif.]\n\n' + CONTOH_SCAN } };
+    }
     if (DOK[req.action]) return { ok: false, error: { code: 'DEMO', message: 'Mode demo: pembuatan PDF/Word lewat Google Docs hanya berjalan di server asli. Pratinjau dan Cetak tetap bisa dipakai.' } };
     var nAwal = g.__hitung.email.length, res = post(req);
     if (req.action === 'auth.otpMinta' && res.ok && g.__hitung.email.length > nAwal) {
