@@ -488,11 +488,18 @@ var Aplikasi = {
     });
     var minta = function () {
       email = $('#inEmail').value.trim().toLowerCase();
-      return T('auth.otpMinta', { email: email }).then(function (r) {
+      var bukaKode = function (info) {
         localStorage.setItem('mcu_email', email);
         tahap = 'kode'; $('#langkahKode').hidden = false; $('#btnUlang').hidden = false; $('#inEmail').readOnly = true;
-        $('#infoKode').textContent = r.demoKode ? 'Mode demo — kode Anda: ' + r.demoKode : 'Kode dikirim ke ' + email + '. Berlaku ' + r.menit + ' menit. Periksa juga folder Spam.';
+        $('#infoKode').textContent = info;
         $('#btnMasuk').innerHTML = ikon('log-out') + 'Masuk'; otp[0].focus();
+      };
+      return T('auth.otpMinta', { email: email }).then(function (r) {
+        bukaKode(r.demoKode ? 'Mode demo — kode Anda: ' + r.demoKode : 'Kode dikirim ke ' + email + '. Berlaku ' + r.menit + ' menit. Periksa juga folder Spam.');
+      }, function (er) {
+        /* kode sudah dikirim < 60 detik lalu (mis. klik dua kali): langsung ke isian kode, jangan berhenti di pesan galat */
+        if (er.code === 'RATE_LIMIT' && tahap === 'email') return bukaKode('Kode sudah dikirim ke ' + email + ' kurang dari 1 menit lalu. Masukkan kode dari email itu, atau tekan Kirim ulang setelah 60 detik.');
+        throw er;
       });
     };
     f.addEventListener('submit', function (e) {

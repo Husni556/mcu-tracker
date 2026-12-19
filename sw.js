@@ -1,6 +1,6 @@
 /* Service worker MCU Tracker: hanya aset statis. API Google Apps Script TIDAK PERNAH di-cache. Naikkan VERSI tiap rilis. */
-var VERSI = 'mcu-1.0.5';
-var ASET = ['./', './index.html', './verifikasi.html', './manifest.json', './css/style.css?v=1.0.5', './js/config.js?v=1.0.5', './js/ikon.js?v=1.0.5', './js/xlsx.js?v=1.0.5', './js/grafik.js?v=1.0.5', './js/inti.js?v=1.0.5', './js/halaman.js?v=1.0.5',
+var VERSI = 'mcu-1.0.6';
+var ASET = ['./', './index.html', './verifikasi.html', './manifest.json', './css/style.css?v=1.0.6', './js/config.js?v=1.0.6', './js/ikon.js?v=1.0.6', './js/xlsx.js?v=1.0.6', './js/grafik.js?v=1.0.6', './js/inti.js?v=1.0.6', './js/halaman.js?v=1.0.6',
   './fonts/inter-latin-400-normal.woff2', './fonts/inter-latin-500-normal.woff2', './fonts/inter-latin-600-normal.woff2', './fonts/inter-latin-700-normal.woff2', './fonts/plus-jakarta-sans-latin-600-normal.woff2', './fonts/plus-jakarta-sans-latin-700-normal.woff2',
   './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(VERSI).then(function (c) { return c.addAll(ASET); }).then(function () { return self.skipWaiting(); })); });

@@ -98,6 +98,11 @@
       var m = (g.__hitung.email[g.__hitung.email.length - 1].subject || '').match(/(\d{6})/);
       if (m) res.data = Object.assign({}, res.data, { demoKode: m[1] });
     }
+    if (req.action === 'auth.otpMinta' && !res.ok && res.error && res.error.code === 'RATE_LIMIT') {   /* demo: tampilkan lagi kode terakhir */
+      var em = String((req.payload || {}).email || '').trim().toLowerCase(), terakhir = g.__hitung.email.filter(function (x) { return String(x.to).toLowerCase() === em; }).pop();
+      var mk = terakhir && (terakhir.subject || '').match(/(\d{6})/);
+      if (mk) res = { ok: true, data: { menit: 10, demoKode: mk[1] } };
+    }
     if (req.action === 'auth.darurat' && !res.ok) {
       res.error.message += ' (Mode demo: sandi darurat = ' + g.PropertiesService.getScriptProperties().getProperty('DEMO_SANDI') + ')';
     }

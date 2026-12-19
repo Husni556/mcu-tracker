@@ -63,7 +63,7 @@
     opsi = opsi || {};
     var hitung = { baca: 0, tulis: 0, email: [], fetch: [] };
     var simpanan = opsi.simpanan || null; // {get(k), set(k,v)} untuk demo (localStorage)
-    var sheetsDb = {}, props = {}, cache = {}, drive = { folders: {}, files: {} }, uuidN = 0;
+    var sheetsDb = {}, props = {}, cache = {}, cacheExp = {}, drive = { folders: {}, files: {} }, uuidN = 0;
 
     function pad(n, l) { n = String(n); while (n.length < (l || 2)) n = '0' + n; return n; }
     function Range(sh, r, c, nr, nc) {
@@ -115,11 +115,11 @@
     var g = {
       SpreadsheetApp: { openById: function () { hitung.buka = (hitung.buka || 0) + 1; return SS; }, create: function () { return SS; } },
       CacheService: { getScriptCache: function () { return {
-        get: function (k) { var e = cache[k]; return e === undefined ? null : e; },
-        put: function (k, v) { if (String(v).length > 100000) throw new Error('Argument too large: value'); cache[k] = String(v); },
-        getAll: function (ks) { var o = {}; ks.forEach(function (k) { if (cache[k] !== undefined) o[k] = cache[k]; }); return o; },
-        putAll: function (m) { Object.keys(m).forEach(function (k) { if (String(m[k]).length > 100000) throw new Error('Argument too large'); cache[k] = String(m[k]); }); },
-        remove: function (k) { delete cache[k]; }
+        get: function (k) { if (cacheExp[k] && Date.now() > cacheExp[k]) { delete cache[k]; delete cacheExp[k]; } var e = cache[k]; return e === undefined ? null : e; },   /* TTL dihormati seperti GAS (bawaan 10 menit) */
+        put: function (k, v, ttl) { if (String(v).length > 100000) throw new Error('Argument too large: value'); cache[k] = String(v); cacheExp[k] = Date.now() + (ttl || 600) * 1000; },
+        getAll: function (ks) { var self = this, o = {}; ks.forEach(function (k) { var v = self.get(k); if (v !== null) o[k] = v; }); return o; },
+        putAll: function (m, ttl) { Object.keys(m).forEach(function (k) { if (String(m[k]).length > 100000) throw new Error('Argument too large'); cache[k] = String(m[k]); cacheExp[k] = Date.now() + (ttl || 600) * 1000; }); },
+        remove: function (k) { delete cache[k]; delete cacheExp[k]; }
       }; } },
       PropertiesService: { getScriptProperties: function () { return {
         getProperties: function () { return JSON.parse(JSON.stringify(props)); }, getProperty: function (k) { return props[k] === undefined ? null : props[k]; },
@@ -154,7 +154,7 @@
       ScriptApp: { getProjectTriggers: function () { return []; }, deleteTrigger: function () { }, newTrigger: function () { var b = { timeBased: function () { return b; }, everyMinutes: function () { return b; }, everyDays: function () { return b; }, atHour: function () { return b; }, create: function () { return {}; } }; return b; }, getService: function () { return { getUrl: function () { return 'https://script.google.com/macros/s/DEMO/exec'; } }; }, getOAuthToken: function () { return 'x'; } },
       Logger: { log: function (s) { if (opsi.log) opsi.log(s); } }
     };
-    g.__hitung = hitung; g.__drive = drive; g.__props = function () { return props; }; g.__cacheHapus = function () { cache = {}; };
+    g.__hitung = hitung; g.__drive = drive; g.__props = function () { return props; }; g.__cacheHapus = function () { cache = {}; cacheExp = {}; };
     return g;
   }
   return { buat: buat, sha256: sha256 };
