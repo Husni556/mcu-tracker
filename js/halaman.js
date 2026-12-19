@@ -321,7 +321,7 @@ Router.daftar('input', {
       $('#resetF', ctx.el).onclick = function () { Modal.konfirmasi('Reset form?', 'Semua isian yang belum disimpan akan dikosongkan.', 'Reset').then(function (y) { if (y) { location.hash = '#/input'; Router.tampilkan(); } }); };
       /* baca hasil MCU dari scan (OCR Google Drive) */
       var fs = $('#fileScan', ctx.el), bs = $('#btnScan', ctx.el), oh = $('#ocrHasil', ctx.el);
-      var LABEL_OCR = { TglMCU: 'Tanggal MCU', TempatMCU: 'Tempat MCU', Visus: 'Visus', Merokok: 'Merokok', BMI: 'BMI', GulaDarah: 'Gula darah', Sistolik: 'Sistolik', Diastolik: 'Diastolik', LDL: 'LDL', TotalKolesterol: 'Total kolesterol', Audiometri: 'Audiometri', Spirometri: 'Spirometri', XRay: 'X-Ray', MantouxTest: 'Mantoux', KadarPb: 'Pb darah', KadarCr: 'Kromium urin', LogamBerat: 'Logam berat', LabUrin: 'Lab urin', LabDarah: 'Lab darah' };
+      var LABEL_OCR = { TglMCU: 'Tanggal MCU', TempatMCU: 'Tempat MCU', Visus: 'Visus', Merokok: 'Merokok', BMI: 'BMI', GulaDarah: 'Gula darah', Sistolik: 'Sistolik', Diastolik: 'Diastolik', LDL: 'LDL', TotalKolesterol: 'Total kolesterol', Audiometri: 'Audiometri', Spirometri: 'Spirometri', XRay: 'X-Ray', MantouxTest: 'Mantoux', TipeMCU: 'Tipe MCU', KeteranganRujukan: 'Keterangan rujukan', KadarPb: 'Pb darah', KadarCr: 'Kromium urin', LogamBerat: 'Logam berat', LabUrin: 'Lab urin', LabDarah: 'Lab darah' };
       var isiDariScan = function (r) {
         /* laporan terpisah (mis. PbCr) milik karyawan yang sudah punya MCU di tanggal dekat → tawarkan melengkapi MCU itu */
         if (!id && r.mcuSama && r.karyawan && r.karyawan.cocok && !r._lanjutBaru) {

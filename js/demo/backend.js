@@ -2229,6 +2229,7 @@ function uraiHasilMcu_(teks) {
   var nilai = {}, sumber = {};
   var angka = function (s) { var m = String(s).match(/(\d{1,3}(?:[.,]\d{1,2})?)/); return m ? +m[1].replace(',', '.') : null; };
   var prio = {};
+  var grupMcu = '', m0;
   var isi = function (k, v, asal, pr) { pr = pr || 1; if (v === null || v === undefined || v === '' || (nilai[k] !== undefined && prio[k] >= pr)) return; nilai[k] = v; sumber[k] = asal; prio[k] = pr; };
   /* buang rentang rujukan agar "(<200)", "(76-110)", "70 - 140" tidak terbaca sebagai hasil */
   var tanpaRujukan = function (s) { return String(s).replace(/\([^)]*\)/g, ' ').replace(/[<>≤≥]\s*=?\s*\d+(?:[.,]\d+)?/g, ' ').replace(/\b\d+(?:[.,]\d+)?\s*[-–]\s*\d+(?:[.,]\d+)?\b/g, ' '); };
@@ -2281,6 +2282,8 @@ function uraiHasilMcu_(teks) {
     });
     if (/(mantoux|tuberkulin|tuberculin)/.test(t)) { s = kepalaTabel(i) ? '' : sesudah(i, /(mantoux( test)?|tuberkulin|tuberculin)/i).toLowerCase(); if (/negatif|negative/.test(s)) isi('MantouxTest', 'Negatif', b); else if (/positif|positive/.test(s)) isi('MantouxTest', 'Positif', b); }
     if (/(logam berat|timbal|\bpb\b|kromium|\bcr\b|heavy metal)/.test(t)) { s = sesudah(i, /(logam berat|heavy metal)/i).toLowerCase(); if (/abnormal|tinggi|meningkat/.test(s)) isi('LogamBerat', 'Abnormal', b); else if (/normal|batas/.test(s)) isi('LogamBerat', 'Dalam Batas Normal', b); }
+    /* Kelompok/paket MCU (mis. "MCU GROUP : B") */
+    if (grupMcu === '' && (m0 = b.match(/(?:mcu\s*group|kelompok\s*mcu|paket\s*mcu|tipe\s*mcu)\s*:?\s*([a-z])\b/i))) grupMcu = m0[1].toUpperCase();
     /* Tanggal pemeriksaan */
     if (!/lahir|birth|\bdob\b/.test(t) && /(tanggal|tgl|date)\s*(pemeriksaan|periksa|mcu|of exam|examination|kunjungan)?/.test(t) && nilai.TglMCU === undefined) { var tg = tglOcr_(b) || tglOcr_(baris[i + 1] || ''); if (tg) isi('TglMCU', tg, b); }
   });
@@ -2312,6 +2315,14 @@ function uraiHasilMcu_(teks) {
     sepi = ada ? 0 : sepi + 1;
   });
 
+  /* ECG: temuan abnormal yang umum → Keterangan rujukan (ECG tidak punya kolom sendiri) */
+  var mEcg = baris.join('\n').match(/(right bundle branch block|left bundle branch block|incomplete (?:right|left) bundle branch block|\b[rl]bbb\b|sinus (?:tachycardia|bradycardia|arrhythmia|aritmia)|atrial fibrillation|\bav block\b|st (?:depression|elevation)|t (?:wave )?inversion|left ventricular hypertrophy|\blvh\b|old (?:myocardial )?infarct|iskemi[ak]?|ischemi[ac]?)/i);
+  if (mEcg) {
+    var ket = 'ECG: ' + mEcg[1].replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+    if (/cardiolog|kardiolog|sp\.?\s*jp/i.test(baris.join(' '))) ket += ' → follow up ke dokter jantung (Sp.JP)';
+    isi('KeteranganRujukan', ket, mEcg[0], 2);
+  }
+
   /* Logam berat (laporan PbCr): Pb darah µg/dL & Kromium urin µg/L → isi kadar + LogamBerat */
   var semua = baris.join('\n'), ang = function (s) { return +String(s).replace(',', '.'); };
   var mPb = semua.match(/\bpb\b[^0-9\n]{0,25}(\d{1,3}(?:[.,]\d+)?)\s*(?:ug|µg|μg|mcg|pg)\s*\/\s*dl/i);
@@ -2323,6 +2334,8 @@ function uraiHasilMcu_(teks) {
     var abn = (nilai.KadarPb !== undefined && nilai.KadarPb > AL.KadarPb) || (nilai.KadarCr !== undefined && nilai.KadarCr >= AL.KadarCr);
     isi('LogamBerat', abn ? 'Abnormal' : 'Dalam Batas Normal', 'Pb ' + (nilai.KadarPb !== undefined ? nilai.KadarPb : '-') + ' · Cr ' + (nilai.KadarCr !== undefined ? nilai.KadarCr : '-'), 3);
   }
+
+  if (grupMcu) isi('TipeMCU', grupMcu === 'B' && (nilai.KadarPb !== undefined || nilai.KadarCr !== undefined) ? 'B, Logam PbCr' : grupMcu, 'MCU GROUP : ' + grupMcu, 2);
 
   /* BMI dari tinggi & berat bila tidak tertulis */
   if (nilai.BMI === undefined) {
