@@ -2474,7 +2474,7 @@ function uraiHasilMcu_(teks) {
   var kop = baris.slice(0, 8).filter(function (b) { return /^(rs|rsu|rsud|rumah sakit|klinik|clinic|laboratorium|lab\.?|prodia|kimia farma)\b/i.test(b); })[0];
   if (kop) isi('TempatMCU', kop.replace(/^rumah sakit/i, 'RS').replace(/\s+(file\s*no|no\.?\s*file|no\.?\s*rm|tanggal|tgl|date)\b.*$/i, '').replace(/[\s:.,-]+$/, '').slice(0, 80), kop);
 
-  return { nilai: nilai, sumber: sumber, jumlah: Object.keys(nilai).length, identitas: identitasOcr_(baris) };
+  return { nilai: nilai, sumber: sumber, jumlah: Object.keys(nilai).length, identitas: identitasOcr_(baris), dassKlinik: dassKlinikOcr_(baris) };
 }
 
 /* Golongan darah: "Golongan Darah : O Rh +", "Blood Group: AB", "Gol. Darah / Rhesus : B / Positif".
@@ -2487,23 +2487,31 @@ function golDarahOcr_(baris) {
     var m = /^["'“(]*(AB|A|B|O|0)(?![a-z0-9])["'”]*/i.exec(s); if (!m) return null;
     return { huruf: m[1].toUpperCase().replace('0', 'O'), rh: tanda(s.slice(m[0].length)) };
   };
-  var ada = false;
+  var ada = false, hasil = null;
   for (var i = 0; i < baris.length; i++) {
     var m = RE.exec(baris[i]); if (!m) continue; ada = true;
     var sisa = baris[i].slice(m.index + m[0].length), u = uraikan(sisa), asal = baris[i];
     if (!u && !/[a-z0-9]/i.test(sisa.replace(/rh(?:esus)?|abo|faktor|factor/gi, ''))) { u = uraikan(baris[i + 1]); asal += ' → ' + (baris[i + 1] || ''); }
     if (!u) continue;
     if (!u.rh) for (var j = Math.max(0, i - 2); j <= i + 3 && j < baris.length && !u.rh; j++) {
-      var r = /^\W*(?:rh\b|rhesus)\s*(?:factor|faktor)?[\s.:=|]*(.*)$/i.exec(baris[j]);
+      var r = /(?:^\W*(?:v\s+)?rh|\brhes+us+)\b\s*(?:factor|faktor)?[\s.:=|]*(.*)$/i.exec(baris[j]);   // "V Rhesuss Positive" (salah ketik di formulir klinik) ikut dikenali
       if (r) { u.rh = tanda(r[1] || baris[j + 1] || ''); if (u.rh) asal += ' · ' + baris[j]; }
     }
-    return { nilai: u.huruf + u.rh, asal: asal };
+    hasil = { nilai: u.huruf + u.rh, asal: asal }; break;
   }
-  if (!ada) return null;
+  if (!ada || (hasil && /[+-]$/.test(hasil.nilai))) return hasil;
   var ketemu = {}, asalT = '';
-  baris.forEach(function (b) { var re = /(?:^|[\s|])(AB|A|B|O)\+(?=$|[\s|])/g, m; while ((m = re.exec(b))) { ketemu[m[1] + '+'] = 1; asalT = b; } });
+  baris.forEach(function (b) { var re = /(?:^|[\s|])(AB|A|B|O|0)\s?\+(?=$|[\s|])/g, m; while ((m = re.exec(b))) { ketemu[m[1].replace('0', 'O') + '+'] = 1; asalT = b; } });
   var k = Object.keys(ketemu);
-  return k.length === 1 ? { nilai: k[0], asal: asalT } : null;
+  if (k.length !== 1 || (hasil && k[0] !== hasil.nilai + '+')) return hasil;
+  return { nilai: k[0], asal: asalT };
+}
+
+/* Skor DASS-21 yang ditulis klinik di lembar kesimpulan ("Score Depression 2 (Normal)") — pembanding hasil baca lingkaran. */
+function dassKlinikOcr_(baris) {
+  var t = baris.join(' '), amb = function (re) { var m = re.exec(t); return m && +m[1] <= 42 ? +m[1] : null; };
+  var r = { Depresi: amb(/scores?\s*:?\s*depress?i\w*\s*[:=]?\s*(\d{1,2})\b/i), Kecemasan: amb(/scores?\s*:?\s*anxiet\w*\s*[:=]?\s*(\d{1,2})\b/i), Stres: amb(/scores?\s*:?\s*stress?\s*[:=]?\s*(\d{1,2})\b/i) };
+  return r.Depresi === null && r.Kecemasan === null && r.Stres === null ? null : r;
 }
 
 function hasilNormal_(s) {

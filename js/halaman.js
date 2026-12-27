@@ -287,13 +287,13 @@ Router.daftar('input', {
         '<div class="f"><label for="iTipeMCU">Tipe MCU</label><input class="inp" id="iTipeMCU" name="TipeMCU" list="dlTipe" value="' + esc(m.TipeMCU || '') + '"><datalist id="dlTipe">' + mm.TipeMCU.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></div>' +
         '<div class="f"><label for="iTempatMCU">Tempat MCU (Klinik/RS)</label><input class="inp" id="iTempatMCU" name="TempatMCU" list="dlKlinik" value="' + esc(m.TempatMCU || '') + '"><datalist id="dlKlinik">' + mm.Klinik.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></div>' +
         '<div class="f"><label for="iGolDarah">Golongan darah</label><select class="inp" id="iGolDarah" name="GolDarah">' + opsi(opsiGol(golAwal), golAwal, '—') + '</select><small>Tersimpan di data karyawan. Bisa diubah kapan saja di sini atau di profilnya.</small></div></div></section>' +
-        '<section class="kartu" id="b2"><div class="kartu-h"><h2>' + ikon('stethoscope') + ' Bagian 2: Angka & Pemeriksaan Klinis</h2><button type="button" class="btn sm" id="btnScan" title="Isi otomatis dari PDF/foto hasil MCU klinik">' + ikon('scan-text') + ' Baca dari scan</button><input type="file" id="fileScan" accept="application/pdf,image/jpeg,image/png" hidden></div>' +
+        '<section class="kartu" id="b2"><div class="kartu-h"><h2>' + ikon('stethoscope') + ' Bagian 2: Angka & Pemeriksaan Klinis</h2><button type="button" class="btn sm" id="btnScan" title="Isi otomatis dari PDF/foto hasil MCU klinik, termasuk halaman DASS21 di berkas yang sama">' + ikon('scan-text') + ' Baca dari scan</button><input type="file" id="fileScan" accept="application/pdf,image/jpeg,image/png" hidden></div>' +
         '<div id="ocrHasil" hidden></div><div class="fgrid">' +
         inp('Visus', 'Visus (OD / OS)') + sel('Merokok', 'Merokok', ['Ya', 'Tidak']) + inp('BMI', 'BMI (kg/m²)', 'number') + inp('GulaDarah', 'Gula Darah (mg/dL)', 'number') + inp('Sistolik', 'TD Sistolik (mmHg)', 'number') + inp('Diastolik', 'TD Diastolik (mmHg)', 'number') +
         inp('LDL', 'LDL (mg/dL)', 'number') + inp('TotalKolesterol', 'Total Kolesterol (mg/dL)', 'number') + sel('Audiometri', 'Audiometri', hasil) + sel('Spirometri', 'Spirometri', hasil) + sel('XRay', 'X-Ray Thorax', hasil) +
         sel('MantouxTest', 'Mantoux Test', ['Negatif', 'Positif']) + sel('LogamBerat', 'Logam Berat', ['Dalam Batas Normal', 'Abnormal']) + inp('KadarPb', 'Pb darah (µg/dL)', 'number') + inp('KadarCr', 'Kromium urin (µg/L)', 'number') + sel('LabUrin', 'Lab Urin', hasil) + sel('LabDarah', 'Lab Darah', hasil) +
         '<div class="f penuh"><label for="iKet">Keterangan rujukan</label><input class="inp" id="iKet" name="KeteranganRujukan" placeholder="contoh: Audiometry ke SpTHT; Lipid profile" value="' + esc(m.KeteranganRujukan || '') + '"></div></div></section>' +
-        '<section class="kartu" id="bDass"><div class="kartu-h"><h2>' + ikon('activity') + ' DASS21: Depresi, Kecemasan, Stres</h2><button type="button" class="btn sm" id="btnDass" title="Baca lingkaran jawaban dari foto/PDF formulir DASS21">' + ikon('scan-text') + ' Baca formulir DASS21</button><input type="file" id="fileDass" accept="application/pdf,image/jpeg,image/png" hidden></div>' +
+        '<section class="kartu" id="bDass"><div class="kartu-h"><h2>' + ikon('activity') + ' DASS21: Depresi, Kecemasan, Stres</h2><button type="button" class="btn sm" id="btnDass" title="Hanya bila formulir DASS21 berkasnya terpisah dari hasil MCU">' + ikon('scan-text') + ' Berkas DASS21 terpisah</button><input type="file" id="fileDass" accept="application/pdf,image/jpeg,image/png" hidden></div>' +
         '<input type="hidden" name="DASS21" value="' + esc(m.DASS21 || '') + '"><div id="dassSkor" class="dass-skor"></div><div id="dassInfo" hidden></div>' +
         '<details id="dassRinci"><summary>Lihat atau isi 21 jawaban</summary><p class="kecil muted" style="margin:8px 0">0 = tidak berlaku · 1 = kadang · 2 = cukup sering · 3 = sangat sering. Klik angka untuk mengoreksi.</p>' +
         DASS.BUTIR.map(function (t, i) { return '<div class="dass-b" data-b="' + (i + 1) + '" role="radiogroup" aria-label="Butir ' + (i + 1) + '"><span class="num muted">' + (i + 1) + '</span><span class="t">' + esc(t) + '</span><span class="p">' + [0, 1, 2, 3].map(function (n) { return '<button type="button" role="radio" aria-checked="false" data-dass="' + n + '">' + n + '</button>'; }).join('') + '</span></div>'; }).join('') +
@@ -376,6 +376,13 @@ Router.daftar('input', {
       ctx.on('click', '[data-dass]', function (e, b) { var w = b.closest('.dass-b'); jwb[+w.getAttribute('data-b') - 1] = +b.getAttribute('data-dass'); w.classList.remove('ragu'); gambarDass(); });
       $('#dassKosong', ctx.el).onclick = function () { jwb = jwb.map(function () { return null; }); $$('.dass-b', ctx.el).forEach(function (b) { b.classList.remove('ragu'); }); dInfo.hidden = true; gambarDass(); };
       var infoDass = function (jenis, isi) { dInfo.hidden = false; dInfo.innerHTML = '<div class="catatan ' + jenis + '" style="margin:10px 0">' + ikon(jenis === 'info' ? 'scan-text' : 'triangle-alert') + '<span>' + isi + '</span></div>'; };
+      /* skor yang ditulis klinik di lembar kesimpulan (bila terbaca) dibandingkan dengan skor dari lingkaran */
+      var bandingKlinik = function (kl) {
+        if (!kl) return '';
+        var ada = DASS.hitung(jwb).filter(function (s) { return kl[s.k] != null && s.skor !== null; }), beda = ada.filter(function (s) { return s.skor !== kl[s.k]; });
+        if (!ada.length) return '';
+        return beda.length ? ' <b style="color:var(--unfit)">Berbeda dengan skor yang ditulis klinik: ' + beda.map(function (s) { return s.label + ' ' + s.skor + ' di sini, ' + esc(kl[s.k]) + ' di lembar klinik'; }).join('; ') + '.</b>' : ' Skor ' + ada.map(function (s) { return s.label; }).join(', ') + ' cocok dengan yang ditulis klinik.';
+      };
       var isiDass = function (d) {
         var beda = jwb.some(function (v, i) { return v !== null && v !== d.jawaban[i]; });
         return (beda ? Modal.konfirmasi('Ganti jawaban DASS21?', 'Jawaban di formulir yang dibaca berbeda dengan isian sekarang.', 'Ganti') : Promise.resolve(true)).then(function (y) {
@@ -385,7 +392,7 @@ Router.daftar('input', {
           $('#dassRinci', ctx.el).open = true;
           var n = jwb.filter(function (v) { return v !== null; }).length;
           infoDass(d.ragu.length ? 'warn' : 'info', d.kosong ? 'Tabel DASS21 ditemukan, tetapi tanda jawabannya tidak terbaca. Isi lewat daftar di bawah.' :
-            '<b>' + n + ' dari 21 jawaban terbaca.</b> ' + (d.ragu.length ? 'Periksa butir berwarna kuning: ' + d.ragu.join(', ') + '. ' : '') + 'Cocokkan dengan kertasnya sebelum menyimpan.' + (f.NoID.value ? '' : ' Formulir DASS21 tidak memuat nama, jadi pastikan karyawan yang dipilih benar.'));
+            '<b>' + n + ' dari 21 jawaban terbaca.</b> ' + (d.ragu.length ? 'Periksa butir berwarna kuning: ' + d.ragu.join(', ') + '. ' : '') + 'Cocokkan dengan kertasnya sebelum menyimpan.' + bandingKlinik(d.klinik) + (f.NoID.value ? '' : ' Pastikan karyawan yang dipilih benar.'));
         });
       };
       var fd = $('#fileDass', ctx.el), bd = $('#btnDass', ctx.el);
@@ -438,6 +445,7 @@ Router.daftar('input', {
           oh.hidden = false;
           oh.innerHTML = '<div class="catatan ' + (n ? 'info' : 'warn') + '" style="margin-bottom:12px">' + ikon(n ? 'scan-text' : 'triangle-alert') + '<span>' +
             (n ? '<b>' + n + ' nilai terisi dari scan</b> (ditandai kuning). Periksa sekali lagi dengan berkas aslinya sebelum menyimpan.' : r.dass ? 'Jawaban DASS21 terbaca dari berkas ini. Lihat bagian DASS21 di bawah.' : 'Tidak ada nilai baru yang bisa dibaca dari berkas ini. Pastikan scan tegak, jelas, dan tidak buram.') + infoK +
+            (n && r.dass ? '<br>' + ikon('circle-check') + ' Formulir DASS21 juga terbaca' + (r.dass.halaman ? ' di halaman ' + r.dass.halaman : '') + '. Periksa di bagian DASS21 di bawah.' : r.tanpaDass ? '<br>Formulir DASS21 tidak ditemukan di berkas ini. Bila seharusnya ada, isi lewat bagian DASS21 di bawah.' : '') +
             (r.teks ? '<details style="margin-top:6px"><summary>Lihat teks hasil baca</summary><pre class="ocr-teks"></pre></details>' : '') + '</span></div>';
           var pre = $('.ocr-teks', oh); if (pre) pre.textContent = r.teks;
           Toast.tampil(n || r.dass ? (n ? n + ' nilai' : 'DASS21') + ' terisi · periksa sebelum simpan' : 'Tidak ada nilai yang terbaca', !n && !r.dass);
@@ -452,11 +460,13 @@ Router.daftar('input', {
       fs.onchange = function () {
         var file = fs.files[0]; if (!file) return;
         if (!/^(application\/pdf|image\/(jpeg|png))$/.test(file.type)) return Toast.tampil('Format harus PDF, JPG, atau PNG.', true);
-        if (file.size > 5242880 && !/^image/.test(file.type)) return Toast.tampil('Ukuran PDF maksimal 5 MB.', true);
+        if (file.size > 31457280) return Toast.tampil('Ukuran berkas maksimal 30 MB.', true);
         /* formulir DASS21 yang ikut di berkas yang sama dibaca sekalian (di peramban) */
-        var dass = DASS.baca(file, true).catch(function () { return null; });
-        sibuk(bs, bacaBerkas(file).then(function (b) { return T('ocr.baca', { berkas: b }); }).then(function (r) {
-          return dass.then(function (d) { if (d && !d.kosong) r.dass = { jawaban: d.jawaban, ragu: d.ragu }; return isiDariScan(r); });
+        var dass = DASS.baca(file).catch(function () { return null; });
+        /* PDF di atas 5 MB dikecilkan dulu di peramban (batas kirim ke server) */
+        var siap = file.type === 'application/pdf' && file.size > 5000000 ? dass.then(function () { return DASS.kecilkanPdf(file, 5000000); }) : Promise.resolve(file);
+        sibuk(bs, siap.then(bacaBerkas).then(function (b) { return T('ocr.baca', { berkas: b }); }).then(function (r) {
+          return dass.then(function (d) { if (d && !d.kosong) r.dass = { jawaban: d.jawaban, ragu: d.ragu, halaman: d.halaman, klinik: r.dassKlinik }; else r.tanpaDass = true; return isiDariScan(r); });
         }, function (e) { Toast.galat(e); return dass.then(function (d) { if (d && !d.kosong) return isiDass(d); }); }));
       };
       f.addEventListener('input', function (e) { if (e.target.classList) e.target.classList.remove('ocr-isi'); });

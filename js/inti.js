@@ -3,7 +3,7 @@
  * sesi, router instan, shell, komponen UI (toast, modal, lencana), tema, PWA. */
 'use strict';
 var CFG = window.CONFIG || {};
-var VERSI_APP = '1.0.10';
+var VERSI_APP = '1.0.11';
 
 /* ====================================================================
  * Utilitas

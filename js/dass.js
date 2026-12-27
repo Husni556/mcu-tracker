@@ -113,14 +113,29 @@ var DASS = (function () {
     if (tegak.length < 6) return null;
     var k = tegak.slice(-5), lbr = [1, 2, 3, 4].map(function (i) { return k[i] - k[i - 1]; });
     if (Math.max.apply(0, lbr) > 2.3 * Math.min.apply(0, lbr) || Math.min.apply(0, lbr) < W * 0.05 || k[0] - tegak[tegak.length - 6] < W * 0.2) return null;
-    var datar = garis(profil(b, W, false, 0, H, Math.round(k[0]) + 4, Math.round(k[4]) - 4), 0.72, 8);
-    if (datar.length < 22) return null;
+    /* garis tipis/terputus: ambang diturunkan bertahap sampai susunan 21 barisnya masuk akal */
+    var pd = profil(b, W, false, 0, H, Math.round(k[0]) + 4, Math.round(k[4]) - 4), minG = [0.72, 0.6, 0.48];
+    for (var q = 0; q < minG.length; q++) { var datar = garis(pd, minG[q], 8), h = datar.length < 22 ? null : bacaBaris(b, W, H, k, datar); if (h) return h; }
+    return null;
+  }
+  function bacaBaris(b, W, H, k, datar) {
     var r = datar.slice(-22), sel = [], isi = 0, i, c;
+    /* kertas sedikit miring/melengkung: letak tiap garis dicari ulang di masing-masing kolom */
+    var lokal = r.map(function (v, i) {
+      var maks = Math.min(14, 0.35 * Math.min(i ? v - r[i - 1] : 99, i < 21 ? r[i + 1] - v : 99));
+      return [0, 1, 2, 3].map(function (c) {
+        var x0 = Math.round(k[c] + 6), x1 = Math.round(k[c + 1] - 6), jml = 0, momen = 0, puncak = 0, p = [];
+        for (var y = Math.max(0, Math.round(v - maks)); y <= Math.min(H - 1, v + maks); y++) { var n = 0; for (var x = x0; x < x1; x++) n += b[y * W + x]; p.push([y, n]); puncak = Math.max(puncak, n); }
+        if (puncak < 0.5 * (x1 - x0)) return v;
+        p.forEach(function (q) { if (q[1] > 0.5 * puncak) { jml += q[1]; momen += q[1] * q[0]; } });
+        return momen / jml;
+      });
+    });
     for (i = 0; i < 21; i++) {
-      var brs = [], tinggi = r[i + 1] - r[i]; if (tinggi < 12) return null;
+      var brs = []; if (r[i + 1] - r[i] < 12) return null;
       for (c = 0; c < 4; c++) {
         /* tepi baris diabaikan: ekor lingkaran sering masuk ke baris tetangga */
-        var my = Math.max(4, tinggi * 0.13), y0 = Math.round(r[i] + my), y1 = Math.round(r[i + 1] - my), x0 = Math.round(k[c] + 6), x1 = Math.round(k[c + 1] - 6), n = 0;
+        var a0 = lokal[i][c], a1 = lokal[i + 1][c], my = Math.max(5, (a1 - a0) * 0.13), y0 = Math.round(a0 + my), y1 = Math.round(a1 - my), x0 = Math.round(k[c] + 6), x1 = Math.round(k[c + 1] - 6), n = 0;
         for (var y = y0; y < y1; y++) for (var x = x0; x < x1; x++) n += b[y * W + x];
         brs.push(n); if (n > 8) isi++;
       }
@@ -130,6 +145,8 @@ var DASS = (function () {
     /* tinta angka cetak per kolom (persentil 25 = sel yang tidak ditandai) */
     var dasar = [0, 1, 2, 3].map(function (c) { return sel.map(function (s) { return s[c]; }).sort(function (a, b) { return a - b; })[5]; }), md = median(dasar);
     dasar = dasar.map(function (v) { return Math.min(Math.max(v, 6), 1.7 * md); });
+    /* satu garis terlewat → ada baris yang isinya dobel atau judul kolom terhitung sebagai baris: jangan dipakai, nomor butirnya bergeser */
+    if (sel.some(function (s) { return s.filter(function (n, c) { return (n - dasar[c]) / md > 0.55; }).length >= 3; })) return null;
     var jawaban = [], ragu = [], lebih = [];
     sel.forEach(function (s, i) {
       var u = s.map(function (n, c) { return { c: c, v: Math.max(0, n - dasar[c]) / md }; }).sort(function (a, b) { return b.v - a.v; });
@@ -140,29 +157,30 @@ var DASS = (function () {
     if (jawaban.filter(function (j) { return j === null; }).length > 14) return { jawaban: jawaban.map(function () { return null; }), ragu: jawaban.map(function (x, i) { return i + 1; }), kosong: true };
     return { jawaban: jawaban, ragu: ragu, rinci: lebih };
   }
-  function putar(g, w, h) { var o = new Uint8Array(w * h); for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) o[x * h + (h - 1 - y)] = g[y * w + x]; return o; }
-
-  /* g: Uint8Array abu-abu w×h → { jawaban:[21], ragu:[nomor butir] } atau null bila tabel DASS-21 tidak ditemukan. */
-  function bacaAbu(g, w, h, cepat) {                              /* cepat: hanya arah tegak (dipakai saat membaca hasil MCU berhalaman banyak) */
-    for (var p = 0; p < (cepat ? 1 : 4); p++) {
-      var T = [0.86, 0.93];
-      for (var i = 0; i < T.length; i++) {
-        var cal = calonTabel(ambang(g, w, h, Math.max(31, Math.round(Math.max(w, h) / 28)), T[i]), w, h);
-        for (var j = 0; j < cal.length; j++) { var r = bacaTabel(g, w, h, cal[j].sudut); if (r) return r; }
+  /* g: Uint8Array abu-abu w×h → { jawaban:[21], ragu:[nomor butir] } atau null bila tabel DASS-21 tidak ditemukan.
+     Halaman yang terputar 90/180/270° dicoba dengan menggeser urutan sudut tabel. */
+  function bacaAbu(g, w, h) {
+    var T = [0.86, 0.93], terbaik = null, nilai = function (r) { return r.kosong ? 99 : r.ragu.length; };
+    for (var i = 0; i < T.length; i++) {
+      var cal = calonTabel(ambang(g, w, h, Math.max(31, Math.round(Math.max(w, h) / 28)), T[i]), w, h);
+      for (var j = 0; j < cal.length; j++) for (var p = 0; p < 4; p++) {
+        var s = cal[j].sudut, r = bacaTabel(g, w, h, s.slice(p).concat(s.slice(0, p))); if (!r) continue;
+        /* tepi kertas di atas meja gelap juga tampak seperti kotak: pakai calon dengan bacaan paling jelas */
+        if (!terbaik || nilai(r) < nilai(terbaik)) terbaik = r;
+        if (nilai(r) <= 1) return r;
       }
-      g = putar(g, w, h); var s = w; w = h; h = s;
     }
-    return null;
+    return terbaik;
   }
 
   /* ---------- bagian peramban */
-  function dariGambar(src, sw, sh, cepat) {
+  function dariGambar(src, sw, sh) {
     var s = 1700 / Math.max(sw, sh), c = document.createElement('canvas'); s = Math.min(s, 2.5);
     c.width = Math.round(sw * s); c.height = Math.round(sh * s);
     var x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, c.width, c.height);
     var d = x.getImageData(0, 0, c.width, c.height).data, g = new Uint8Array(c.width * c.height);
     for (var i = 0; i < g.length; i++) g[i] = (d[i * 4] * 77 + d[i * 4 + 1] * 150 + d[i * 4 + 2] * 29) >> 8;
-    return bacaAbu(g, c.width, c.height, cepat);
+    return bacaAbu(g, c.width, c.height);
   }
   var _pdf = null;
   function muatPdf() {                                            /* pustaka PDF hanya diunduh saat pertama kali membaca PDF */
@@ -174,7 +192,7 @@ var DASS = (function () {
     });
     return _pdf;
   }
-  function bacaPdf(file, cepat) {
+  function bacaPdf(file) {
     return Promise.all([muatPdf(), file.arrayBuffer()]).then(function (a) {
       var tugas = a[0].getDocument({ data: a[1], isEvalSupported: false });
       return tugas.promise.then(function (doc) {
@@ -184,7 +202,7 @@ var DASS = (function () {
             var v1 = pg.getViewport({ scale: 1 }), v = pg.getViewport({ scale: 1700 / Math.max(v1.width, v1.height) }), c = document.createElement('canvas');
             c.width = Math.round(v.width); c.height = Math.round(v.height);
             return pg.render({ canvasContext: c.getContext('2d'), viewport: v }).promise.then(function () {
-              var r = dariGambar(c, c.width, c.height, cepat); c.width = c.height = 0; pg.cleanup();
+              var r = dariGambar(c, c.width, c.height); c.width = c.height = 0; pg.cleanup();
               if (r) { r.halaman = n; return r; }
               return hal(n + 1);
             });
@@ -194,16 +212,61 @@ var DASS = (function () {
       });
     });
   }
+  /* PDF hasil scan yang terlalu besar → digambar ulang jadi JPEG per halaman dalam PDF baru yang lebih kecil. */
+  function kecilkanPdf(file, maks) {
+    if (file.size <= maks) return Promise.resolve(file);
+    return Promise.all([muatPdf(), file.arrayBuffer()]).then(function (a) {
+      var tugas = a[0].getDocument({ data: a[1], isEvalSupported: false });
+      return tugas.promise.then(function (doc) {
+        if (doc.numPages > 30) throw new Error('PDF maksimal 30 halaman.');
+        var coba = function (i) {
+          var o = [[2200, 0.75], [1900, 0.6], [1600, 0.5]][i], hal = [];
+          if (!o) throw new Error('PDF terlalu besar walau sudah dikecilkan. Pecah menjadi beberapa berkas.');
+          var gambar = function (n) {
+            if (n > doc.numPages) return hal;
+            return doc.getPage(n).then(function (pg) {
+              var v1 = pg.getViewport({ scale: 1 }), v = pg.getViewport({ scale: o[0] / Math.max(v1.width, v1.height) }), c = document.createElement('canvas');
+              c.width = Math.round(v.width); c.height = Math.round(v.height);
+              return pg.render({ canvasContext: c.getContext('2d'), viewport: v }).promise.then(function () {
+                return new Promise(function (ok, gagal) { c.toBlob(function (b) { if (b) ok(b.arrayBuffer()); else gagal(new Error('PDF tidak dapat dikecilkan.')); }, 'image/jpeg', o[1]); });
+              }).then(function (jpg) { hal.push({ jpg: jpg, w: c.width, h: c.height, pw: v1.width, ph: v1.height }); c.width = c.height = 0; pg.cleanup(); return gambar(n + 1); });
+            });
+          };
+          return gambar(1).then(function (h) { var b = susunPdf(h, file.name); return b.size <= maks ? b : coba(i + 1); });
+        };
+        return coba(0).finally(function () { tugas.destroy(); });
+      });
+    });
+  }
+  function susunPdf(hal, nama) {
+    var bagian = [], pos = 0, letak = [], enc = new TextEncoder();
+    var tulis = function (x) { var u = typeof x === 'string' ? enc.encode(x) : new Uint8Array(x); bagian.push(u); pos += u.length; };
+    var obj = function (n, isi) { letak[n] = pos; tulis(n + ' 0 obj\n'); isi(); tulis('\nendobj\n'); };
+    tulis('%PDF-1.4\n');
+    obj(1, function () { tulis('<< /Type /Catalog /Pages 2 0 R >>'); });
+    obj(2, function () { tulis('<< /Type /Pages /Count ' + hal.length + ' /Kids [' + hal.map(function (x, i) { return (3 + i * 3) + ' 0 R'; }).join(' ') + '] >>'); });
+    hal.forEach(function (x, i) {
+      var n = 3 + i * 3, w = x.pw.toFixed(2), h = x.ph.toFixed(2), isi = 'q ' + w + ' 0 0 ' + h + ' 0 0 cm /G Do Q';
+      obj(n, function () { tulis('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + w + ' ' + h + '] /Resources << /XObject << /G ' + (n + 1) + ' 0 R >> >> /Contents ' + (n + 2) + ' 0 R >>'); });
+      obj(n + 1, function () { tulis('<< /Type /XObject /Subtype /Image /Width ' + x.w + ' /Height ' + x.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + x.jpg.byteLength + ' >>\nstream\n'); tulis(x.jpg); tulis('\nendstream'); });
+      obj(n + 2, function () { tulis('<< /Length ' + isi.length + ' >>\nstream\n' + isi + '\nendstream'); });
+    });
+    var xref = pos, jml = letak.length;
+    tulis('xref\n0 ' + jml + '\n0000000000 65535 f \n');
+    for (var i = 1; i < jml; i++) tulis(('0000000000' + letak[i]).slice(-10) + ' 00000 n \n');
+    tulis('trailer\n<< /Size ' + jml + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF');
+    return new File(bagian, nama || 'scan.pdf', { type: 'application/pdf' });
+  }
   /* Berkas (JPG/PNG/PDF) → hasil bacaAbu atau null */
-  function bacaBerkasDass(file, cepat) {
-    if (file.type === 'application/pdf') return bacaPdf(file, cepat);
+  function bacaBerkasDass(file) {
+    if (file.type === 'application/pdf') return bacaPdf(file);
     return new Promise(function (ok, gagal) {
       var u = URL.createObjectURL(file), img = new Image();
-      img.onload = function () { try { ok(dariGambar(img, img.naturalWidth, img.naturalHeight, cepat)); } catch (e) { gagal(e); } finally { URL.revokeObjectURL(u); } };
+      img.onload = function () { try { ok(dariGambar(img, img.naturalWidth, img.naturalHeight)); } catch (e) { gagal(e); } finally { URL.revokeObjectURL(u); } };
       img.onerror = function () { URL.revokeObjectURL(u); gagal(new Error('Gambar tidak dapat dibaca.')); };
       img.src = u;
     });
   }
-  return { BUTIR: BUTIR, SKALA: SKALA, TINGKAT: TINGKAT, hitung: hitung, bacaAbu: bacaAbu, baca: bacaBerkasDass };
+  return { BUTIR: BUTIR, SKALA: SKALA, TINGKAT: TINGKAT, hitung: hitung, bacaAbu: bacaAbu, baca: bacaBerkasDass, kecilkanPdf: kecilkanPdf };
 })();
 if (typeof module !== 'undefined') module.exports = DASS;
