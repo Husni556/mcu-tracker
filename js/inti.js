@@ -3,7 +3,7 @@
  * sesi, router instan, shell, komponen UI (toast, modal, lencana), tema, PWA. */
 'use strict';
 var CFG = window.CONFIG || {};
-var VERSI_APP = '1.0.0';
+var VERSI_APP = '1.0.8';
 
 /* ====================================================================
  * Utilitas
@@ -42,7 +42,7 @@ function barRisiko(n) { if (n === '' || n == null) return '<span class="muted">�
  * ================================================================== */
 var BACA = {};
 function aksiBaca(d) { d.split(/\s+/).forEach(function (a) { if (a) BACA[a] = 1; }); }
-aksiBaca('auth.boot dash.data karyawan.list karyawan.detail mcu.get fu.list lap.rekap lap.kuartal set.data log.list berkas.buka impor.pindai notif.antrean publik.verifikasi');
+aksiBaca('auth.boot dash.data karyawan.list karyawan.detail mcu.get fu.list lap.rekap lap.kuartal set.data log.list berkas.buka impor.pindai notif.antrean publik.verifikasi publik.logo karyawan.ekspor');
 function ApiError(code, message, fields) { this.code = code || 'SERVER'; this.message = message || 'Terjadi kesalahan.'; this.fields = fields || null; }
 ApiError.prototype = Object.create(Error.prototype);
 
@@ -166,7 +166,7 @@ var Data = {
     var self = this, f = function () { daftar.forEach(function (x) { var k = self.kunci(x[0], x[1]); if (!self.c[k] && !self.inflight[k]) self._jaringan(x[0], x[1] || {}, k, true); }); };
     if (segera) f(); else if (window.requestIdleCallback) requestIdleCallback(f, { timeout: 2500 }); else setTimeout(f, 900);
   },
-  simpanSesi: debounce(function () { try { var o = {}; Object.keys(Data.c).filter(function (k) { return k.indexOf('berkas.') !== 0; }).sort(function (a, b) { return Data.c[b].t - Data.c[a].t; }).slice(0, 30).forEach(function (k) { o[k] = Data.c[k]; }); sessionStorage.setItem('swr_' + Sesi.uid(), JSON.stringify(o)); } catch (e) { } }, 1200),
+  simpanSesi: debounce(function () { try { var o = {}; Object.keys(Data.c).filter(function (k) { return k.indexOf('berkas.') !== 0 && k.indexOf('karyawan.ekspor') !== 0; }).sort(function (a, b) { return Data.c[b].t - Data.c[a].t; }).slice(0, 30).forEach(function (k) { o[k] = Data.c[k]; }); sessionStorage.setItem('swr_' + Sesi.uid(), JSON.stringify(o)); } catch (e) { } }, 1200),
   pulihkanSesi: function () { try { var o = JSON.parse(sessionStorage.getItem('swr_' + Sesi.uid()) || '{}'); Object.keys(o).forEach(function (k) { o[k].basi = true; Data.c[k] = o[k]; }); } catch (e) { } }
 };
 function Q(a, p, o) { return Data.ambil(a, p, o); }
@@ -182,7 +182,7 @@ var Sesi = {
   simpan: function (token, me) { API.token = token; this.me = me; try { localStorage.setItem('mcu_sesi', JSON.stringify({ token: token, me: me })); } catch (e) { } },
   simpanToken: function (t) { if (this.me) this.simpan(t, this.me); },
   bootTersimpan: function () { try { return JSON.parse(sessionStorage.getItem('boot_' + this.uid()) || 'null'); } catch (e) { return null; } },
-  terapkanBoot: function (b) { this.boot = b; this.me = Object.assign({}, this.me || {}, b.me); try { sessionStorage.setItem('boot_' + this.uid(), JSON.stringify(b)); } catch (e) { } },
+  terapkanBoot: function (b) { this.boot = b; this.me = Object.assign({}, this.me || {}, b.me); try { sessionStorage.setItem('boot_' + this.uid(), JSON.stringify(b)); } catch (e) { } Logo.terapkanVersi(b.branding && b.branding.logo); },
   admin: function () { return this.boot && this.boot.me.peran === 'Admin'; },
   hapus: function () {
     Data.hapusSemua();
@@ -199,6 +199,47 @@ var Sesi = {
     Sesi.terapkanBoot(boot.data);
     (res.sesudah || []).slice(1).forEach(function (r, i) { var q = Aplikasi.muatAwal()[i]; if (r && r.ok && q) Data.c[Data.kunci(q[0], q[1])] = { d: r.data, t: Date.now(), h: hashData(r.data) }; });
     Aplikasi.tampilkanShell();
+  }
+};
+
+/* ====================================================================
+ * Logo perusahaan (menu & halaman masuk): disimpan kecil di peramban, diambil ulang hanya bila versinya berubah.
+ * Tanpa logo atau gagal dimuat → ikon perisai bawaan.
+ * ================================================================== */
+var Logo = {
+  dicoba: null,
+  kunci: function () { return API.demo() ? 'mcu_logo_demo' : 'mcu_logo'; },
+  baca: function () { try { var o = JSON.parse(localStorage.getItem(this.kunci()) || 'null'); return o && /^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(o.src) ? o : null; } catch (e) { return null; } },
+  isi: function () { var o = this.baca(); return o ? '<img src="' + o.src + '" alt="Logo perusahaan">' : ikon('shield-plus', 'b'); },
+  html: function () { return '<span class="logo' + (this.baca() ? ' ada' : '') + '" data-logo>' + this.isi() + '</span>'; },
+  gambar: function () { var ada = !!this.baca(); $$('[data-logo]').forEach(function (e) { e.classList.toggle('ada', ada); e.innerHTML = Logo.isi(); }); },
+  simpan: function (o) { try { if (o) localStorage.setItem(this.kunci(), JSON.stringify(o)); else localStorage.removeItem(this.kunci()); } catch (e) { } this.gambar(); },
+  /* v dari auth.boot: '' = tidak ada logo; selain itu versi logo (backend lama mengirim true/false) */
+  terapkanVersi: function (v) {
+    var o = this.baca();
+    if (!v) { if (o) this.simpan(null); return; }
+    if ((o && o.v === v) || this.dicoba === v) return;
+    this.dicoba = v; this.sinkron();
+  },
+  sinkron: function () {
+    var o = this.baca(), self = this;
+    return T('publik.logo', { v: o ? o.v : '' }, { diam: true }).then(function (r) {
+      if (r.sama) return;
+      if (!r.v) return self.simpan(null);
+      return self.kecilkan('data:' + r.mime + ';base64,' + r.b64, 320).then(function (c) { self.simpan({ v: r.v, src: c.toDataURL('image/png') }); });
+    }).catch(function () { });
+  },
+  kecilkan: function (src, maks) {
+    return new Promise(function (ok, gagal) {
+      var img = new Image();
+      img.onload = function () { var s = Math.min(1, maks / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * s)); c.height = Math.max(1, Math.round(img.height * s)); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); ok(c); };
+      img.onerror = function () { gagal(new Error('Gambar tidak dapat dibaca.')); }; img.src = src;
+    });
+  },
+  /* Berkas unggahan → {mime, b64}: maks 800 px, tetap PNG agar latar transparan tidak menjadi hitam */
+  siapkan: function (file) {
+    var url = URL.createObjectURL(file);
+    return this.kecilkan(url, 800).then(function (c) { URL.revokeObjectURL(url); var j = file.type === 'image/jpeg'; return { mime: j ? 'image/jpeg' : 'image/png', b64: (j ? c.toDataURL('image/jpeg', 0.9) : c.toDataURL('image/png')).split(',')[1], nama: file.name }; }, function (e) { URL.revokeObjectURL(url); throw e; });
   }
 };
 
@@ -359,7 +400,7 @@ var Shell = {
     $('#app').innerHTML =
       '<div id="offline" class="offline" hidden>' + ikon('wifi-off', 'k') + ' Koneksi ke server terputus. Data yang tampil mungkin belum terbaru.</div>' +
       (API.demo() ? '<div class="offline" style="background:var(--teal-d)">Mode demo · data contoh tersimpan di browser ini saja · <button class="tautan" style="color:#fff;text-decoration:underline" id="keluarDemo">keluar demo</button></div>' : '') +
-      '<div class="shell"><aside class="side"><div class="brand"><span class="logo">' + ikon('shield-plus', 'b') + '</span><div><b>' + esc(b.branding.perusahaan) + '</b><small>MCU Tracker</small></div></div>' +
+      '<div class="shell"><aside class="side"><div class="brand">' + Logo.html() + '<div><b>' + esc(b.branding.perusahaan) + '</b><small>MCU Tracker</small></div></div>' +
       '<nav class="nav" aria-label="Menu utama">' + nav + '</nav>' +
       '<div class="side-bawah"><button type="button" data-ganti-tema>' + ikon('moon') + '<span>Mode Gelap</span></button>' +
       '<button type="button" id="btnInstal" hidden>' + ikon('smartphone') + '<span>Pasang di HP/PC</span></button>' +
@@ -462,10 +503,10 @@ var Aplikasi = {
     Data.prefetch(menu.slice(0, 5).reduce(function (a, id) { var d = Halaman[id]; return d && d.muat ? a.concat(d.muat({}, [])) : a; }, []));
   },
   layarMasuk: function (pesan) {
-    API.hangatkan('masuk');
+    API.hangatkan('masuk'); Logo.sinkron();
     if (!CFG.GAS_API_URL && !API.demo()) return Aplikasi.layarSetup();
     var demo = API.demo();
-    $('#app').innerHTML = '<div class="login"><section class="kiri"><div><span class="logo">' + ikon('shield-plus', 'b') + '</span><h1>Kesehatan kerja, tercatat rapi.</h1><p>Riwayat Medical Check Up karyawan PT TRIWISNNA, status fit-to-work, pengingat jatuh tempo, dan Laporan Kuartal dalam satu tempat.</p>' +
+    $('#app').innerHTML = '<div class="login"><section class="kiri"><div>' + Logo.html() + '<h1>Kesehatan kerja, tercatat rapi.</h1><p>Riwayat Medical Check Up karyawan PT TRIWISNNA, status fit-to-work, pengingat jatuh tempo, dan Laporan Kuartal dalam satu tempat.</p>' +
       '<ul><li>' + ikon('circle-check') + 'Status FIT / FU / Temporary UNFIT / UNFIT terpantau</li><li>' + ikon('calendar-clock') + 'Pengingat MCU 30 hari sebelum jatuh tempo</li><li>' + ikon('file-text') + 'Laporan Kepdirjen 185/2019 otomatis</li></ul></div>' +
       '<small style="opacity:.7">MCU Tracker v' + VERSI_APP + '</small></section>' +
       '<section class="kanan"><form id="fMasuk" novalidate><div><h1>Masuk</h1><p class="muted" style="margin-top:6px">' + (demo ? 'Mode demo: gunakan email contoh di bawah. Kode OTP tampil di layar.' : 'Gunakan email perusahaan @triwisnna.com. Kode 6 digit akan dikirim ke email Anda.') + '</p></div>' +

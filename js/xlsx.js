@@ -312,5 +312,20 @@
     return { baris: hasil, kolomDikenali: dikenali, barisHeader: hi + 1, peta: idx, kolomFU: fu.length, kolomStatus: status.length };
   }
 
-  return { baca: baca, tulis: tulis, tulisKaya: tulisKaya, susunSummaryMcu: susunSummaryMcu, petakanMasterSummary: petakanMasterSummary };
+  /** Susun daftar semua karyawan (hasil karyawan.ekspor) untuk tulisKaya. */
+  function susunKaryawan(rows, opsi) {
+    opsi = opsi || {};
+    var K = [['No', 5], ['NoID', 15], ['Nama', 30], ['Jenis Kelamin', 13], ['Tanggal Lahir', 13], ['Usia', 7], ['Gol. Darah', 8], ['Jabatan', 26], ['Departemen', 22], ['Section', 18],
+      ['Email Atasan', 28], ['No. WhatsApp', 16], ['Status Karyawan', 11], ['Jumlah MCU', 9], ['Tgl MCU Terakhir', 13], ['Kategori MCU', 14], ['Status MCU Terakhir', 20], ['Jml Faktor Risiko', 10], ['Tgl MCU Berikutnya', 13]];
+    var isi = function (v) { return { v: v, s: 3 }; }, tgl = function (v) { return v ? { tgl: v, s: 4 } : isi(''); };
+    var teks = function (v) { return isi(v == null ? '' : String(v)); };
+    return {
+      nama: 'Data Karyawan', beku: 'D4', tinggi: { 3: 32 }, lebar: K.map(function (k) { return k[1]; }),
+      baris: [[{ v: opsi.judul || 'Data Karyawan' }], [], K.map(function (k) { return { v: k[0], s: 2 }; })].concat(rows.map(function (r, i) {
+        return [isi(i + 1), teks(r.NoID), teks(r.Nama), teks(r.JenisKelamin), tgl(r.TglLahir), isi(r.Usia), teks(r.GolDarah), teks(r.Jabatan), teks(r.Departemen), teks(r.Section),
+          teks(r.EmailAtasan), teks(r.NoWA), teks(r.StatusAktif), isi(r.JumlahMCU), tgl(r.TglMCU), teks(r.Kategori), teks(r.Status || 'Belum MCU'), isi(r.JmlFaktorRisiko), tgl(r.TglMCUBerikutnya)];
+      }))
+    };
+  }
+  return { susunKaryawan: susunKaryawan, baca: baca, tulis: tulis, tulisKaya: tulisKaya, susunSummaryMcu: susunSummaryMcu, petakanMasterSummary: petakanMasterSummary };
 }));

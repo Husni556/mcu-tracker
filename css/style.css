@@ -58,6 +58,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .side { position: sticky; top: 0; height: 100vh; background: var(--card); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 20px 14px; gap: 4px; }
 .brand { display: flex; gap: 10px; align-items: center; padding: 4px 8px 18px; }
 .brand .logo { width: 40px; height: 40px; border-radius: 10px; background: var(--teal-bg); color: var(--teal-d); display: grid; place-items: center; }
+.brand .logo { flex: none; }
+.logo.ada { background: #fff !important; padding: 4px; overflow: hidden; }
+.logo img { display: block; width: 100%; height: 100%; object-fit: contain; min-height: 0; }
+.brand .logo.ada { width: auto; min-width: 40px; max-width: 84px; padding: 2px; }
+.brand .logo.ada img { width: auto; max-width: 80px; height: 36px; }
 .brand b { display: block; font: 700 17px/22px var(--f-h); color: var(--teal-d); letter-spacing: -.01em; }
 .brand small { color: var(--ink-2); font-size: 12px; }
 .nav { display: grid; gap: 2px; }
@@ -323,6 +328,8 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .login .kiri h1 { color: #fff; font-size: 34px; line-height: 42px; max-width: 14ch; margin: 18px 0 12px; }
 .login .kiri p { color: rgba(255,255,255,.82); max-width: 44ch; font-size: 15px; line-height: 23px; }
 .login .kiri .logo { width: 48px; height: 48px; border-radius: 12px; background: rgba(255,255,255,.14); display: grid; place-items: center; }
+.login .kiri .logo.ada { width: fit-content; min-width: 72px; max-width: 220px; height: 72px; padding: 8px; }
+.login .kiri .logo.ada img { width: auto; max-width: 204px; height: 56px; }
 .login .kiri ul { list-style: none; padding: 0; margin: 28px 0 0; display: grid; gap: 12px; }
 .login .kiri li { display: flex; gap: 10px; align-items: center; color: rgba(255,255,255,.9); }
 .login .kanan { display: grid; place-items: center; padding: 32px; }
@@ -352,6 +359,7 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
   .nav a, .side-bawah button { justify-content: center; padding: 12px; }
   .nav a.aktif::before { left: -10px; }
   .nav .badge { position: absolute; top: 2px; right: 2px; margin: 0; min-width: 18px; height: 18px; font-size: 10.5px; }
+  .brand .logo.ada { max-width: 52px; } .brand .logo.ada img { max-width: 48px; }
   .brand { justify-content: center; padding: 4px 0 16px; }
   .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

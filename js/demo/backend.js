@@ -566,6 +566,7 @@ function daftarAuth_(R) {
   R['auth.otpMinta'] = { publik: true, tulis: true, fn: authOtpMinta_ };
   R['auth.otpMasuk'] = { publik: true, tulis: true, fn: authOtpMasuk_ };
   R['auth.darurat'] = { publik: true, tulis: true, fn: authDarurat_ };
+  R['publik.logo'] = { publik: true, fn: publikLogo_ };
   R['auth.boot'] = { roles: [PERAN.ADMIN, PERAN.ATASAN], fn: authBoot_ };
   R['auth.keluar'] = { roles: [PERAN.ADMIN, PERAN.ATASAN], tulis: true, fn: function (ctx) { cabutSesi_(ctx.user.email); return { keluar: true }; } };
 }
@@ -642,6 +643,22 @@ function authDarurat_(ctx, p) {
   return { token: buatSesi_('darurat', PERAN.ADMIN, 'Akses Darurat', true), me: { email: 'darurat', nama: 'Akses Darurat', peran: PERAN.ADMIN, darurat: true } };
 }
 
+/* Logo perusahaan untuk menu & halaman masuk (publik: hanya gambar logo, ID berkas Drive tidak ikut dikirim).
+   Klien mengirim versi yang sudah dimilikinya; bila sama, gambar tidak dikirim ulang. */
+function versiLogo_(profil) { return profil.LogoFileId ? hashPendek_('logo:' + profil.LogoFileId) : ''; }
+function publikLogo_(ctx, p) {
+  var v = versiLogo_(profilMap_());
+  if (!v) return { v: '' };
+  if (p.v === v) return { v: v, sama: true };
+  var kunci = 'logo_' + v, hit = CacheX.get(kunci);
+  if (hit) return hit;
+  var blob = logoBlob_();
+  if (!blob) throw galat_('NOT_FOUND', 'Berkas logo tidak dapat dibaca dari Drive.');   // klien tetap memakai logo tersimpan
+  var r = { v: v, mime: blob.getContentType(), b64: Utilities.base64Encode(blob.getBytes()) };
+  CacheX.put(kunci, r, 21600);
+  return r;
+}
+
 /* Boot: semua yang dibutuhkan kerangka aplikasi dalam satu respons. */
 function authBoot_(ctx) {
   var u = ctx.user, admin = u.peran === PERAN.ADMIN;
@@ -658,7 +675,7 @@ function authBoot_(ctx) {
   return {
     me: { email: u.email, nama: u.nama, peran: u.peran, darurat: !!u.darurat, dept: u.dept },
     menu: menu, badge: badge,
-    branding: { perusahaan: profil.NamaPerusahaan || 'PT TRIWISNNA', logo: profil.LogoFileId ? true : false, appUrl: profil.APP_URL || '' },
+    branding: { perusahaan: profil.NamaPerusahaan || 'PT TRIWISNNA', logo: versiLogo_(profil), appUrl: profil.APP_URL || '' },
     master: masterData_(),
     versi: APP_VERSION,
     hariIni: hariIniStr_()
@@ -675,6 +692,7 @@ function authBoot_(ctx) {
 function daftarKaryawan_(R) {
   var SEMUA = [PERAN.ADMIN, PERAN.ATASAN], ADM = [PERAN.ADMIN];
   R['karyawan.list'] = { roles: SEMUA, fn: karyawanList_ };
+  R['karyawan.ekspor'] = { roles: ADM, fn: karyawanEkspor_ };
   R['karyawan.detail'] = { roles: SEMUA, fn: karyawanDetail_ };
   R['karyawan.simpan'] = { roles: ADM, tulis: true, fn: karyawanSimpan_ };
   R['karyawan.aktif'] = { roles: ADM, tulis: true, fn: karyawanAktif_ };
@@ -773,6 +791,20 @@ function karyawanList_(ctx, p) {
       Usia: usia_(k.TglLahir), StatusAktif: k.StatusAktif || 'Aktif', TglMCUTerakhir: m.TglMCU || '', Status: m.Status || '',
       TglMCUBerikutnya: m.TglMCUBerikutnya || '' };
     if (admin) { o.JmlFaktorRisiko = m.JmlFaktorRisiko === '' || m.JmlFaktorRisiko == null ? '' : +m.JmlFaktorRisiko; o.IDMCU = m.IDMCU || ''; o.JenisKelamin = k.JenisKelamin; }
+    return o;
+  }).sort(function (a, b) { return String(a.Nama).localeCompare(String(b.Nama)); });
+}
+
+/* Semua karyawan (aktif & nonaktif, sudah atau belum MCU) + ringkasan MCU terakhir, untuk unduhan Excel. */
+function karyawanEkspor_(ctx, p) {
+  var idx = indeksMcuTerakhir_(), jml = {};
+  mcuAktif_().forEach(function (m) { var n = String(m.NoID); jml[n] = (jml[n] || 0) + 1; });
+  return DB.all('Karyawan').filter(function (k) { return k.NoID; }).map(function (k) {
+    var n = String(k.NoID), m = idx[n] || {};
+    var o = salinObj_(k, ['Nama', 'JenisKelamin', 'TglLahir', 'GolDarah', 'Jabatan', 'Departemen', 'Section', 'EmailAtasan', 'NoWA']);
+    o.NoID = n; o.Usia = usia_(k.TglLahir); o.StatusAktif = k.StatusAktif || 'Aktif'; o.JumlahMCU = jml[n] || 0;
+    o.TglMCU = m.TglMCU || ''; o.Kategori = m.Kategori || ''; o.Status = m.Status || ''; o.TglMCUBerikutnya = m.TglMCUBerikutnya || '';
+    o.JmlFaktorRisiko = m.JmlFaktorRisiko === '' || m.JmlFaktorRisiko == null ? '' : +m.JmlFaktorRisiko;
     return o;
   }).sort(function (a, b) { return String(a.Nama).localeCompare(String(b.Nama)); });
 }

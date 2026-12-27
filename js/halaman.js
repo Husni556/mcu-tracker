@@ -87,7 +87,7 @@ Router.daftar('karyawan', {
       if (ctx.basi()) return;
       var depts = M().Departemen.slice(); rows.forEach(function (r) { if (r.Departemen && depts.indexOf(r.Departemen) < 0) depts.push(r.Departemen); });
       ctx.el.innerHTML = kepala(admin ? 'Data Karyawan & Riwayat MCU' : 'Anggota Tim', admin ? 'Pantau status kelaikan medis, faktor risiko, dan jadwal pemeriksaan berkala seluruh karyawan.' : 'Status kelaikan kerja dan jadwal MCU anggota tim Anda.',
-        admin ? '<button class="btn utama-b" id="tambahK">' + ikon('user-plus') + 'Tambah Karyawan</button>' : '') +
+        admin ? '<button class="btn" id="unduhK" title="Semua karyawan, termasuk nonaktif dan yang belum MCU. Filter tidak berpengaruh.">' + ikon('file-spreadsheet') + 'Unduh Semua (Excel)</button><button class="btn utama-b" id="tambahK">' + ikon('user-plus') + 'Tambah Karyawan</button>' : '') +
         '<div class="kartu filter" style="padding:14px 16px"><label class="cari"><span class="sr">Cari</span>' + ikon('search') + '<input class="inp" id="kCari" placeholder="Cari nama atau NoID…" value="' + esc(s.cari) + '"></label>' +
         '<select class="inp" id="kDept" aria-label="Departemen" style="max-width:240px">' + opsi(depts, s.dept, 'Departemen: Semua') + '</select>' +
         '<select class="inp" id="kStatus" aria-label="Status" style="max-width:240px">' + opsi([{ v: 'FIT', l: 'FIT' }, { v: 'FU', l: 'FU' }, { v: 'Temporary UNFIT', l: 'Temporary UNFIT' }, { v: 'UNFIT', l: 'UNFIT' }, { v: 'Menunggu Verifikasi', l: 'Menunggu Verifikasi' }, { v: '-', l: 'Belum MCU' }, { v: 'tempo', l: 'Jatuh tempo ≤ 30 hari' }, { v: 'lewat', l: 'MCU sudah lewat' }], s.status, 'Status Terakhir: Semua') + '</select>' +
@@ -128,6 +128,13 @@ Router.daftar('karyawan', {
       ctx.on('click', '[data-hal]', function (e, b) { if (b.disabled) return; s.hal = +b.getAttribute('data-hal'); gambar(); $('#kTabel', ctx.el).scrollIntoView({ block: 'start', behavior: 'smooth' }); });
       ctx.on('click', '[data-noid]', function (e, r) { location.hash = '#/karyawan/' + encodeURIComponent(r.getAttribute('data-noid')); });
       ctx.on('mouseover', '[data-noid]', function (e, r) { var k = r.getAttribute('data-noid'); if (r._pf) return; r._pf = 1; Data.prefetch([['karyawan.detail', { NoID: k }]], true); });
+      var uk = $('#unduhK', ctx.el); if (uk) uk.onclick = function () {
+        sibuk(uk, Q('karyawan.ekspor', {}, { paksa: true }).then(function (semua) {
+          if (!semua.length) return Toast.tampil('Belum ada data karyawan untuk diunduh.', true);
+          unduhBlob(XLSXMini.tulisKaya(XLSXMini.susunKaryawan(semua, { judul: 'Data Karyawan ' + Sesi.boot.branding.perusahaan + ' · per ' + tglId(hariIni(), true) })), 'DATA KARYAWAN ' + hariIni() + '.xlsx');
+          Toast.tampil(semua.length + ' karyawan diunduh ke Excel');
+        }).catch(function (e) { Toast.galat(/tidak dikenal/.test(e.message) ? { message: 'Backend belum diperbarui. Tempel Auth.gs dan Mcu.gs terbaru, lalu buat Versi baru di Apps Script.' } : e); }));
+      };
       var tk = $('#tambahK', ctx.el); if (tk) tk.onclick = function () { formKaryawan(null); };
     });
   }
@@ -648,11 +655,11 @@ function setProfil(w, d) {
   w.innerHTML = '<form id="fP" class="grid" novalidate><div class="kartu"><h2 style="margin-bottom:14px">Profil perusahaan (kop laporan)</h2><div class="fgrid">' + f('NamaPerusahaan', 'Nama perusahaan') + f('NamaPJO', 'Nama PJO') + f('NoIzin', 'No. izin usaha') + f('JenisUsaha', 'Jenis usaha') + f('Kota', 'Kota tanda tangan') + f('Alamat', 'Alamat') + f('SubBidang', 'Sub bidang usaha', 'area', 'Satu per baris') + f('Aktivitas', 'Sekilas aktivitas perusahaan', 'area') + '</div></div>' +
     '<div class="kartu"><h2 style="margin-bottom:14px">Penanda tangan</h2><div class="fgrid">' + f('DibuatNama', 'Dibuat oleh — nama') + f('DibuatJabatan', 'Dibuat oleh — jabatan') + '<span></span>' + f('DiketahuiNama', 'Diketahui oleh — nama') + f('DiketahuiJabatan', 'Diketahui oleh — jabatan') + '<span></span>' + f('DisetujuiNama', 'Disetujui oleh — nama') + f('DisetujuiJabatan', 'Disetujui oleh — jabatan') + '<span></span>' + f('SuratFitNama', 'Surat Fit — nama dokter') + f('SuratFitJabatan', 'Surat Fit — jabatan') + '</div></div>' +
     '<div class="kartu"><h2 style="margin-bottom:14px">Alamat aplikasi & logo</h2><div class="fgrid d2">' + f('APP_URL', 'Alamat frontend (GitHub Pages)', '', 'Contoh: https://husni556.github.io/mcu-tracker — dipakai QR verifikasi & tautan email') +
-    '<div class="f"><span class="lbl">Logo perusahaan (PNG/JPG, maks 1 MB)</span><div style="display:flex;gap:10px;align-items:center">' + (p.LogoFileId ? '<span class="chip hijau">' + ikon('circle-check', 'k') + 'Logo tersimpan</span>' : '<span class="chip">Belum ada logo</span>') + '<label class="btn k">' + ikon('cloud-upload', 'k') + 'Unggah<input type="file" id="logoF" accept="image/png,image/jpeg" hidden></label></div><small>Tampil di Surat Fit to Work dan Laporan Kuartal.</small></div></div></div>' +
+    '<div class="f"><span class="lbl">Logo perusahaan (PNG/JPG, maks 1 MB)</span><div style="display:flex;gap:10px;align-items:center">' + (p.LogoFileId ? '<span class="chip hijau">' + ikon('circle-check', 'k') + 'Logo tersimpan</span>' : '<span class="chip">Belum ada logo</span>') + '<label class="btn k">' + ikon('cloud-upload', 'k') + 'Unggah<input type="file" id="logoF" accept="image/png,image/jpeg" hidden></label></div><small>Tampil di menu aplikasi, halaman masuk, Surat Fit to Work, dan Laporan Kuartal.</small></div></div></div>' +
     '<div style="display:flex;justify-content:flex-end"><button class="btn utama-b" type="submit">' + ikon('save') + 'Simpan Profil</button></div></form>';
   var fm = $('#fP', w);
   fm.addEventListener('submit', function (e) { e.preventDefault(); sibuk($('button[type=submit]', fm), T('set.profil', { data: nilaiForm(fm) }, { sesudah: [['set.data', {}]] }).then(function () { Toast.tampil('Profil tersimpan'); Router.tampilkan({ diam: true }); }, Toast.galat)); });
-  $('#logoF', w).onchange = function () { var file = this.files[0]; if (!file) return; if (file.size > 1048576) return Toast.tampil('Logo maksimal 1 MB.', true); bacaBerkas(file, 1048576).then(function (b) { return T('set.logo', { berkas: b }, { sesudah: [['set.data', {}]] }); }).then(function () { Toast.tampil('Logo tersimpan'); Router.tampilkan({ diam: true }); }, Toast.galat); };
+  $('#logoF', w).onchange = function () { var file = this.files[0]; if (!file) return; if (file.size > 1048576) return Toast.tampil('Logo maksimal 1 MB.', true); Logo.siapkan(file).then(function (b) { return T('set.logo', { berkas: b }, { lengkap: true, sesudah: [['set.data', {}], ['auth.boot', {}]] }); }).then(function (r) { var bt = r.sesudah && r.sesudah[1]; if (bt && bt.ok) Sesi.terapkanBoot(bt.data); Toast.tampil('Logo tersimpan'); Router.tampilkan({ diam: true }); }, Toast.galat); };
 }
 function setMaster(w) {
   var m = M();
