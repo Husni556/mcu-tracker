@@ -32,10 +32,10 @@ var Grafik = (function () {
     return s + '</svg>';
   }
 
-  /* Batang vertikal sebaran faktor risiko 0–5 */
+  /* Batang vertikal sebaran faktor risiko 0–5; warna mengikuti tingkat (o.batas = { sedang, tinggi }) */
   function sebaran(nilai, o) {
     o = o || {}; var P = palet(o.terang), W = 380, H = 230, T = 22, B = 40, L = 10, R = 10;
-    var warna = [P.fit, P.teal, P.fu, P.tu, P.unfit, P.unfit], maks = Math.max.apply(null, nilai.concat([1])), iw = (W - L - R) / 6, bw = iw * 0.72;
+    var bt = o.batas || { sedang: 2, tinggi: 4 }, warna = [0, 1, 2, 3, 4, 5].map(function (i) { return i >= bt.tinggi ? P.unfit : i >= bt.sedang ? P.tu : P.fit; }), maks = Math.max.apply(null, nilai.concat([1])), iw = (W - L - R) / 6, bw = iw * 0.72;
     var s = '<svg class="grafik" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Sebaran jumlah faktor risiko" style="font-family:Inter,sans-serif">';
     if (o.terang) s += '<rect width="' + W + '" height="' + H + '" fill="#fff"/>';
     nilai.forEach(function (v, i) {

@@ -129,6 +129,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; background: var(--soft); font-size: 12px; font-weight: 500; color: var(--ink-2); }
 .chip.merah { background: var(--unfit-bg); color: var(--unfit); }
 .chip.hijau { background: var(--fit-bg); color: var(--fit); }
+.chip.oranye { background: var(--tu-bg); color: var(--tu); }
 
 /* ---------- tombol */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 16px; border-radius: var(--r-s); border: 1px solid var(--line); background: var(--card); color: var(--ink); font-weight: 600; font-size: 14px; cursor: pointer; text-decoration: none; white-space: nowrap; transition: background .12s, border-color .12s, transform .05s; }
@@ -201,8 +202,16 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .t tr:last-child td { border-bottom: 0; }
 .t .nama { font-weight: 600; }
 .t .sub { color: var(--ink-2); font-size: 12.5px; }
-.risiko { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 12.5px; font-variant-numeric: tabular-nums; }
-.risiko .bar { width: 72px; height: 6px; border-radius: 99px; background: var(--soft-2); overflow: hidden; }
+.risiko { position: relative; display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+td .risiko + .kecil { display: block; margin-top: 4px; }
+.saring-r { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
+.saring-r button { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 13px; border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: var(--ink-2); font: 500 13px var(--f); cursor: pointer; }
+.saring-r button i { width: 9px; height: 9px; border-radius: 50%; }
+.saring-r button b { color: var(--ink); }
+.saring-r button:hover { border-color: var(--teal-d); }
+.saring-r button[aria-pressed=true] { background: var(--teal-bg); border-color: var(--teal-d); color: var(--ink); }
+@media (max-width: 767px) { .saring-r button { min-height: 44px; } }
+.risiko .bar { width: 36px; height: 6px; border-radius: 99px; background: var(--soft-2); overflow: hidden; }
 .risiko .bar i { display: block; height: 100%; border-radius: 99px; }
 .halaman-nav { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 18px; }
 .halaman-nav .pg { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -383,7 +392,7 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
   .aksi-kepala > select.inp { max-width: none; width: 100%; }
   .kartu { padding: 16px; }
   .g4, .g3 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .g2, .fgrid, .fgrid.d2 { grid-template-columns: minmax(0, 1fr); }
+  .g2, .g3.g-set, .fgrid, .fgrid.d2 { grid-template-columns: minmax(0, 1fr); }
   .kpi .angka { font-size: 24px; line-height: 30px; }
   .kpi .ik { width: 32px; height: 32px; }
   .kpi-s { padding: 12px 14px; flex-wrap: wrap; }
@@ -421,3 +430,14 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .inp.ocr-isi { background: var(--fu-bg); border-color: var(--fu, #E0A100); }
 .ocr-teks { max-height: 220px; overflow: auto; white-space: pre-wrap; font-size: 12px; background: var(--surface-2, #F3F4F6); padding: 8px 10px; border-radius: 8px; margin: 6px 0 0; color: var(--ink); }
 #b2 .kartu-h { flex-wrap: wrap; gap: 8px; }
+
+/* DASS21 */
+.chip.kuning { background: var(--fu-bg); color: var(--fu); }
+.dass-skor { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+#dassRinci summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+.dass-b { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.dass-b .p { display: inline-flex; gap: 4px; }
+.dass-b button { width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 50%; background: transparent; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.dass-b button.on { background: var(--teal-d); border-color: var(--teal-d); color: #fff; }
+.dass-b.ragu, .dass-b.kosong-b { background: var(--fu-bg); }
+@media (max-width: 560px) { .dass-b { grid-template-columns: 24px minmax(0, 1fr); } .dass-b .p { grid-column: 2; } }

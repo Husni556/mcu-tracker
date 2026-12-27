@@ -3,7 +3,7 @@
  * sesi, router instan, shell, komponen UI (toast, modal, lencana), tema, PWA. */
 'use strict';
 var CFG = window.CONFIG || {};
-var VERSI_APP = '1.0.8';
+var VERSI_APP = '1.0.10';
 
 /* ====================================================================
  * Utilitas
@@ -34,8 +34,28 @@ var STATUS_INFO = {
   'Menunggu Verifikasi': { k: 'pend', ik: 'hourglass', label: 'Menunggu Verifikasi' }
 };
 function lencana(s) { var i = STATUS_INFO[s]; if (!i) return '<span class="st st-belum">' + ikon('info') + 'Belum MCU</span>'; return '<span class="st st-' + i.k + '">' + ikon(i.ik) + esc(i.label) + '</span>'; }
-function warnaRisiko(n) { return n >= 4 ? 'var(--unfit)' : n === 3 ? 'var(--tu)' : n >= 1 ? 'var(--fit)' : 'var(--ink-3)'; }
-function barRisiko(n) { if (n === '' || n == null) return '<span class="muted">–</span>'; return '<span class="risiko" style="color:' + warnaRisiko(n) + '">' + n + '/5<span class="bar"><i style="width:' + (n / 5 * 100) + '%;background:' + warnaRisiko(n) + '"></i></span></span>'; }
+/* Tingkat risiko dari jumlah faktor (0–5). Batasnya diatur di Pengaturan > Master & Ambang.
+ * terisi = berapa dari 5 kelompok faktor yang ada datanya; 0 berarti belum bisa dinilai, bukan Rendah. */
+var TINGKAT_RISIKO = { Tinggi: { c: 'var(--unfit)', bg: 'var(--unfit-bg)', kls: 'merah' }, Sedang: { c: 'var(--tu)', bg: 'var(--tu-bg)', kls: 'oranye' }, Rendah: { c: 'var(--fit)', bg: 'var(--fit-bg)', kls: 'hijau' }, '': { c: 'var(--ink-3)', bg: 'var(--soft)', kls: '' } };
+function batasRisiko() { var t = M().TingkatRisiko || {}; return { sedang: +t.Sedang || 2, tinggi: +t.Tinggi || 4 }; }
+function tingkatRisiko(n, terisi) { if (n === '' || n == null || terisi === 0) return ''; var b = batasRisiko(); return n >= b.tinggi ? 'Tinggi' : n >= b.sedang ? 'Sedang' : 'Rendah'; }
+function rentangRisiko(t) { var b = batasRisiko(), r = { Rendah: [0, b.sedang - 1], Sedang: [b.sedang, b.tinggi - 1], Tinggi: [b.tinggi, 5] }[t]; return (r[0] === r[1] ? r[0] : r[0] + '–' + r[1]) + ' faktor'; }
+function risikoTerisi(r) { var a = function (x) { return x !== '' && x != null; }; return [a(r.Merokok), a(r.FlagBMI), a(r.FlagGula), a(r.FlagSistolik) || a(r.FlagDiastolik), a(r.FlagLDL) || a(r.FlagTC)].filter(Boolean).length; }
+function barRisiko(n, terisi) {
+  if (n === '' || n == null) return '<span class="muted">–</span>';
+  var t = tingkatRisiko(n, terisi), w = TINGKAT_RISIKO[t].c;
+  if (!t) return '<span class="chip" title="Data faktor risiko pada MCU terakhir masih kosong">Belum dinilai</span>';
+  return '<span class="risiko"><span class="chip ' + TINGKAT_RISIKO[t].kls + '"><span class="sr">Risiko </span>' + t + '</span><span style="color:' + w + '">' + n + '/5</span><span class="bar"><i style="width:' + (n / 5 * 100) + '%;background:' + w + '"></i></span></span>' +
+    (terisi < 5 && t !== 'Tinggi' ? '<span class="muted kecil">Data belum lengkap (' + terisi + ' dari 5)</span>' : '');
+}
+/* Deretan tombol saring per tingkat beserta jumlahnya. nilai aktif: '' semua, 'Tinggi', 'Sedang', 'Rendah', '-' belum dinilai */
+function saringRisiko(daftarT, aktif) {
+  var n = { Tinggi: 0, Sedang: 0, Rendah: 0, '': 0 }; daftarT.forEach(function (t) { n[t]++; });
+  return '<div class="saring-r tak-cetak" role="group" aria-label="Saring menurut tingkat risiko"><span class="lbl">Tingkat risiko:</span>' + [['', 'Semua', daftarT.length], ['Tinggi', 'Tinggi', n.Tinggi], ['Sedang', 'Sedang', n.Sedang], ['Rendah', 'Rendah', n.Rendah], ['-', 'Belum dinilai', n['']]].map(function (x) {
+    var on = (aktif || '') === x[0], tk = TINGKAT_RISIKO[x[0]];
+    return '<button type="button" data-risiko="' + x[0] + '" aria-pressed="' + on + '"' + (tk && x[0] ? ' title="' + rentangRisiko(x[0]) + '"' : '') + '>' + (tk && x[0] ? '<i style="background:' + tk.c + '"></i>' : '') + x[1] + ' <b class="num">' + x[2] + '</b></button>'; }).join('') + '</div>';
+}
+function cocokRisiko(t, aktif) { return !aktif || (aktif === '-' ? !t : t === aktif); }
 
 /* ====================================================================
  * Klien API — POST text/plain, batas waktu, ulang otomatis untuk BACA

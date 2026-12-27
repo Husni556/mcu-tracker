@@ -36,17 +36,24 @@ Router.daftar('dashboard', {
       var kpiS = function (status, label, n) { return '<a class="kartu kpi-s" href="#/karyawan?status=' + encodeURIComponent(status) + '"><div>' + lencana(status) + '<small>' + label + '</small></div><span class="angka">' + n + '</span></a>'; };
       var tind = d.tindakan.slice(0, 6).map(function (t) { var ik = ikonTindakan(t.jenis); return '<a class="item" href="' + (t.IDMCU && (t.jenis === 'menunggu') ? '#/input?id=' + encodeURIComponent(t.IDMCU) : t.jenis === 'fu' || t.jenis === 'tu' ? '#/followup?id=' + encodeURIComponent(t.IDMCU) : '#/karyawan/' + encodeURIComponent(t.NoID)) + '"><span class="ik ' + ik[1] + '">' + ikon(ik[0]) + '</span><div><b>' + esc(t.Nama || t.NoID) + ' — ' + esc(t.Departemen || '-') + '</b><p>' + esc(t.teks) + '</p></div>' + ikon('chevron-right', 'chev') + '</a>'; }).join('');
       var donatSeg = [{ label: 'FIT', n: st.FIT, c: 'var(--fit)' }, { label: 'FU', n: st.FU, c: 'var(--fu-c)' }, { label: 'Temporary UNFIT', n: st.TU, c: 'var(--tu)' }, { label: 'UNFIT', n: st.UNFIT, c: 'var(--unfit)' }, { label: 'Menunggu', n: st.MENUNGGU, c: 'var(--pend)' }, { label: 'Belum MCU', n: st.BELUM, c: 'var(--line-2)' }];
+      var rk = d.risiko, kartuR = !rk ? '' : (function () {      /* rk kosong = backend belum diperbarui */
+        var n = { Tinggi: 0, Sedang: 0, Rendah: 0 }, sebagian = 0;
+        rk.jml.forEach(function (v, i) { var t = tingkatRisiko(i); n[t] += v; if (t !== 'Tinggi') sebagian += rk.sebagian[i]; });
+        var k = function (t, nilai, label, ket) { return '<a class="kartu kpi-s" href="#/karyawan?risiko=' + (t || '-') + (f.dept ? '&dept=' + encodeURIComponent(f.dept) : '') + '"><div><span class="chip ' + TINGKAT_RISIKO[t].kls + '">' + label + '</span><small>' + ket + '</small></div><span class="angka">' + nilai + '</span></a>'; };
+        return '<section class="mt2"><h2>Tingkat Risiko Karyawan</h2><p class="muted" style="margin-bottom:12px">Karyawan aktif menurut MCU terakhir. Klik untuk melihat namanya.' + (sebagian ? ' ' + sebagian + ' karyawan dinilai dari data yang belum lengkap, jadi tingkat sebenarnya bisa lebih tinggi.' : '') + '</p><div class="grid g4">' +
+          ['Tinggi', 'Sedang', 'Rendah'].map(function (t) { return k(t, n[t], 'Risiko ' + t, rentangRisiko(t) + ' · ' + persen(n[t], aktif) + '%'); }).join('') + k('', rk.belum, 'Belum dinilai', 'Belum MCU atau data kosong') + '</div></section>';
+      })();
       ctx.el.innerHTML = kepala('Dashboard Kesehatan Kerja', 'Ringkasan pemantauan Medical Check Up & kelaikan kerja ' + esc(Sesi.boot.branding.perusahaan) + ' · ' + esc(d.periode.label), filter) +
         '<section class="grid g4">' +
         kpi('', 'Total Karyawan Aktif', 'users', aktif, 'karyawan', 'Terdaftar aktif saat ini') +
         kpi('teal', 'MCU Periode Ini', 'clipboard-plus', d.mcuPeriode, persen(d.mcuPeriode, aktif) + '%', 'Dari total karyawan aktif') +
         kpi('fit', 'Status FIT', 'circle-check', st.FIT, persen(st.FIT, aktif) + '%', 'Laik bekerja (status terakhir)') +
         kpi('tempo', 'Jatuh Tempo 30 Hari', 'calendar-clock', d.jatuhTempo, d.lewat ? d.lewat + ' lewat' : 'Segera', 'Perlu penjadwalan ulang') +
-        '</section><section class="grid g4 mt">' + kpiS('FU', 'Follow Up Medis', st.FU) + kpiS('Temporary UNFIT', 'Evaluasi Berkala', st.TU) + kpiS('UNFIT', 'Tidak Laik Kerja', st.UNFIT) + kpiS('Menunggu Verifikasi', 'Review Dokter Perusahaan', st.MENUNGGU) + '</section>' +
+        '</section><section class="grid g4 mt">' + kpiS('FU', 'Follow Up Medis', st.FU) + kpiS('Temporary UNFIT', 'Evaluasi Berkala', st.TU) + kpiS('UNFIT', 'Tidak Laik Kerja', st.UNFIT) + kpiS('Menunggu Verifikasi', 'Review Dokter Perusahaan', st.MENUNGGU) + '</section>' + kartuR +
         '<section class="grid g-dash mt"><div class="grid">' +
         '<div class="kartu"><div class="kartu-h"><div><h2>Jumlah MCU vs Follow Up</h2><p>Tren bulanan ' + d.periode.tahun + ': MCU selesai, perlu tindak lanjut, dan persentase follow-up</p></div><div class="legenda"><span><i style="background:var(--teal-d)"></i>MCU tanpa FU</span><span><i style="background:var(--fu-c)"></i>Follow Up</span><span><i style="background:#1E5BB8;height:2px;border-radius:0"></i>% Follow Up</span></div></div>' + Grafik.bulanan(d.bulanan) + '</div>' +
         '<div class="grid g2"><div class="kartu"><div class="kartu-h"><div><h2>Abnormal per Faktor Risiko</h2><p>Jumlah temuan di atas ambang batas pada periode ini</p></div></div>' + (d.mcuPeriode ? Grafik.hbar(d.abnormal, { total: d.mcuPeriode }) : kosong('Belum ada MCU pada periode ini.')) + '</div>' +
-        '<div class="kartu"><div class="kartu-h"><div><h2>Sebaran Jumlah Faktor Risiko</h2><p>Distribusi karyawan berdasarkan jumlah faktor risiko (0–5)</p></div></div>' + (d.mcuPeriode ? Grafik.sebaran(d.sebaran) : kosong('Belum ada MCU pada periode ini.')) + '</div></div></div>' +
+        '<div class="kartu"><div class="kartu-h"><div><h2>Sebaran Jumlah Faktor Risiko</h2><p>Distribusi karyawan berdasarkan jumlah faktor risiko (0–5)</p></div></div>' + (d.mcuPeriode ? Grafik.sebaran(d.sebaran, { batas: batasRisiko() }) : kosong('Belum ada MCU pada periode ini.')) + '</div></div></div>' +
         '<div class="grid"><div class="kartu"><div class="kartu-h"><div><h2>Perlu Tindakan</h2><p>Prioritas tindak lanjut HSE & medis</p></div><span class="chip merah num">' + d.jmlTindakan + ' item</span></div>' + (tind || kosong('Tidak ada yang perlu ditindaklanjuti. 👍', 'circle-check')) + (d.jmlTindakan > 6 ? '<button class="btn" style="width:100%;margin-top:12px" id="semuaTugas">Lihat Semua Tugas ' + ikon('arrow-right') + '</button>' : '') + '</div>' +
         '<div class="kartu"><div class="kartu-h"><div><h2>Komposisi Status Terakhir</h2><p>Karyawan aktif berdasarkan hasil MCU terakhir</p></div></div>' + Grafik.donat(donatSeg) + '</div>' +
         '<div class="kartu"><div class="kartu-h"><div><h2>Kategori Follow Up</h2><p>Jumlah catatan follow-up per kategori</p></div></div>' + (d.fuKategori.length ? Grafik.hbar(d.fuKategori.map(function (x) { return { label: x.label, n: x.n }; })) : kosong('Belum ada follow-up pada periode ini.')) + '</div></div></section>';
@@ -80,8 +87,10 @@ Router.daftar('karyawan', {
   muat: function () { return [['karyawan.list', HST.karyawan && HST.karyawan.semua ? { semua: true } : {}]]; },
   render: function (ctx) {
     if (ctx.param[0]) return renderProfil(ctx);
-    var s = ctx.st; if (ctx.q.status !== undefined) { s.status = ctx.q.status; s.hal = 1; }
-    s.hal = s.hal || 1; s.cari = s.cari || ''; s.dept = s.dept || ''; s.status = s.status || '';
+    var s = ctx.st; if (ctx.q.status !== undefined) { s.status = ctx.q.status; s.risiko = ''; s.hal = 1; }
+    if (ctx.q.risiko !== undefined) { s.risiko = ctx.q.risiko; s.dept = ctx.q.dept || ''; s.status = ''; s.cari = ''; s.semua = false; s.hal = 1; }
+    if (ctx.q.status !== undefined || ctx.q.risiko !== undefined) history.replaceState(null, '', '#/karyawan');   /* sekali pakai, supaya saringan yang diubah pengguna tidak kembali saat halaman menyegarkan diri */
+    s.hal = s.hal || 1; s.cari = s.cari || ''; s.dept = s.dept || ''; s.status = s.status || ''; s.risiko = s.risiko || '';
     var admin = Sesi.admin();
     return Q('karyawan.list', s.semua ? { semua: true } : {}).then(function (rows) {
       if (ctx.basi()) return;
@@ -92,7 +101,7 @@ Router.daftar('karyawan', {
         '<select class="inp" id="kDept" aria-label="Departemen" style="max-width:240px">' + opsi(depts, s.dept, 'Departemen: Semua') + '</select>' +
         '<select class="inp" id="kStatus" aria-label="Status" style="max-width:240px">' + opsi([{ v: 'FIT', l: 'FIT' }, { v: 'FU', l: 'FU' }, { v: 'Temporary UNFIT', l: 'Temporary UNFIT' }, { v: 'UNFIT', l: 'UNFIT' }, { v: 'Menunggu Verifikasi', l: 'Menunggu Verifikasi' }, { v: '-', l: 'Belum MCU' }, { v: 'tempo', l: 'Jatuh tempo ≤ 30 hari' }, { v: 'lewat', l: 'MCU sudah lewat' }], s.status, 'Status Terakhir: Semua') + '</select>' +
         (admin ? '<label class="saklar kecil"><input type="checkbox" id="kSemua"' + (s.semua ? ' checked' : '') + '> Tampilkan nonaktif</label>' : '') + '</div>' +
-        '<div class="kartu rapat mt" id="kTabel"></div>';
+        (admin ? '<div id="kRisiko"></div>' : '') + '<div class="kartu rapat mt" id="kTabel"></div>';
       var gambar = function () {
         var q = s.cari.toLowerCase(), hari = hariIni(), batas = (function () { var d = new Date(); d.setDate(d.getDate() + 30); return d.toISOString().slice(0, 10); })();
         var f = rows.filter(function (r) {
@@ -104,13 +113,18 @@ Router.daftar('karyawan', {
           if (s.status && r.Status !== s.status) return false;
           return true;
         });
+        if (admin) {
+          var tk = function (r) { return tingkatRisiko(r.JmlFaktorRisiko, r.RisikoTerisi); };
+          $('#kRisiko', ctx.el).innerHTML = saringRisiko(f.map(tk), s.risiko);
+          f = f.filter(function (r) { return cocokRisiko(tk(r), s.risiko); });
+        }
         var per = 50, nHal = Math.max(1, Math.ceil(f.length / per)); if (s.hal > nHal) s.hal = nHal;
         var tampil = f.slice((s.hal - 1) * per, s.hal * per);
         var tglBer = function (r) { if (!r.TglMCUBerikutnya) return '<span class="muted">–</span>'; var lw = r.TglMCUBerikutnya < hari; return '<span class="num" style="' + (lw ? 'color:var(--unfit);font-weight:600' : '') + '">' + tglId(r.TglMCUBerikutnya) + '</span>'; };
         var html = !f.length ? kosong(rows.length ? 'Tidak ada karyawan yang cocok dengan filter.' : (admin ? 'Belum ada data karyawan. Tambahkan atau impor dari Excel.' : 'Belum ada anggota tim yang terdaftar untuk Anda.'), 'users') :
-          '<div class="tabel-w berubah"><table class="t"><thead><tr><th>NoID</th><th>Nama Karyawan</th><th>Jabatan & Departemen</th><th>Usia</th><th>Tgl MCU Terakhir</th>' + (admin ? '<th>Faktor Risiko (0–5)</th>' : '') + '<th>Status Terakhir</th><th>Tgl MCU Berikutnya</th></tr></thead><tbody>' +
-          tampil.map(function (r) { return '<tr class="klik" data-noid="' + esc(r.NoID) + '"><td class="num muted">' + esc(r.NoID) + '</td><td class="nama">' + esc(r.Nama) + (r.StatusAktif === 'Nonaktif' ? ' <span class="chip">Nonaktif</span>' : '') + '</td><td>' + esc(r.Jabatan || '-') + '<div class="sub">' + esc(r.Departemen || '') + '</div></td><td class="num">' + (r.Usia !== '' ? r.Usia + ' thn' : '–') + '</td><td class="num">' + tglId(r.TglMCUTerakhir) + '</td>' + (admin ? '<td>' + barRisiko(r.JmlFaktorRisiko) + '</td>' : '') + '<td>' + lencana(r.Status) + '</td><td>' + tglBer(r) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
-          '<div class="daftar-kartu">' + tampil.map(function (r) { return '<div class="dk" data-noid="' + esc(r.NoID) + '"><div class="a"><div><b>' + esc(r.Nama) + '</b><div class="sub muted kecil">' + esc(r.NoID) + ' · ' + esc(r.Departemen || '-') + '</div></div>' + lencana(r.Status) + '</div><div class="b"><span>MCU: ' + tglId(r.TglMCUTerakhir) + '</span><span>Berikutnya: ' + tglBer(r) + '</span>' + (admin && r.JmlFaktorRisiko !== '' ? '<span>' + barRisiko(r.JmlFaktorRisiko) + '</span>' : '') + '</div></div>'; }).join('') + '</div>';
+          '<div class="tabel-w berubah"><table class="t"><thead><tr><th>NoID</th><th>Nama Karyawan</th><th>Jabatan & Departemen</th><th>Usia</th><th>Tgl MCU Terakhir</th>' + (admin ? '<th>Tingkat Risiko</th>' : '') + '<th>Status Terakhir</th><th>Tgl MCU Berikutnya</th></tr></thead><tbody>' +
+          tampil.map(function (r) { return '<tr class="klik" data-noid="' + esc(r.NoID) + '"><td class="num muted">' + esc(r.NoID) + '</td><td class="nama">' + esc(r.Nama) + (r.StatusAktif === 'Nonaktif' ? ' <span class="chip">Nonaktif</span>' : '') + '</td><td>' + esc(r.Jabatan || '-') + '<div class="sub">' + esc(r.Departemen || '') + '</div></td><td class="num" style="white-space:nowrap">' + (r.Usia !== '' ? r.Usia + ' thn' : '–') + '</td><td class="num">' + tglId(r.TglMCUTerakhir) + '</td>' + (admin ? '<td>' + barRisiko(r.JmlFaktorRisiko, r.RisikoTerisi) + '</td>' : '') + '<td>' + lencana(r.Status) + '</td><td>' + tglBer(r) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+          '<div class="daftar-kartu">' + tampil.map(function (r) { return '<div class="dk" data-noid="' + esc(r.NoID) + '"><div class="a"><div><b>' + esc(r.Nama) + '</b><div class="sub muted kecil">' + esc(r.NoID) + ' · ' + esc(r.Departemen || '-') + '</div></div>' + lencana(r.Status) + '</div><div class="b"><span>MCU: ' + tglId(r.TglMCUTerakhir) + '</span><span>Berikutnya: ' + tglBer(r) + '</span>' + (admin && r.JmlFaktorRisiko !== '' ? '<span>' + barRisiko(r.JmlFaktorRisiko, r.RisikoTerisi) + '</span>' : '') + '</div></div>'; }).join('') + '</div>';
         var pg = '';
         if (f.length) {
           var tombol = []; for (var i = 1; i <= nHal; i++) if (i === 1 || i === nHal || Math.abs(i - s.hal) <= 1) tombol.push(i); else if (tombol[tombol.length - 1] !== '…') tombol.push('…');
@@ -125,6 +139,7 @@ Router.daftar('karyawan', {
       $('#kDept', ctx.el).onchange = function (e) { s.dept = e.target.value; s.hal = 1; gambar(); };
       $('#kStatus', ctx.el).onchange = function (e) { s.status = e.target.value; s.hal = 1; gambar(); };
       var ks = $('#kSemua', ctx.el); if (ks) ks.onchange = function () { s.semua = ks.checked; Router.tampilkan({ tetapGulir: true }); };
+      ctx.on('click', '[data-risiko]', function (e, b) { s.risiko = b.getAttribute('data-risiko'); s.hal = 1; gambar(); $('[data-risiko="' + s.risiko + '"]', ctx.el).focus(); });
       ctx.on('click', '[data-hal]', function (e, b) { if (b.disabled) return; s.hal = +b.getAttribute('data-hal'); gambar(); $('#kTabel', ctx.el).scrollIntoView({ block: 'start', behavior: 'smooth' }); });
       ctx.on('click', '[data-noid]', function (e, r) { location.hash = '#/karyawan/' + encodeURIComponent(r.getAttribute('data-noid')); });
       ctx.on('mouseover', '[data-noid]', function (e, r) { var k = r.getAttribute('data-noid'); if (r._pf) return; r._pf = 1; Data.prefetch([['karyawan.detail', { NoID: k }]], true); });
@@ -140,6 +155,10 @@ Router.daftar('karyawan', {
   }
 });
 
+/* Rhesus boleh kosong (A/B/AB/O) karena sebagian hasil klinik tidak mencantumkannya; nilai lama di luar daftar tetap ditampilkan. */
+function opsiGol(ada) { var a = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'A', 'B', 'AB', 'O']; if (ada && a.indexOf(ada) < 0) a.push(ada); return a.map(function (v) { return { v: v, l: /^(A|B|AB|O)$/.test(v) ? v + ' (rhesus belum diketahui)' : v }; }); }
+function warnaDass(kat) { return kat === 'Normal' ? 'hijau' : /Berat/.test(kat) ? 'merah' : kat ? 'kuning' : ''; }
+
 function formKaryawan(k) {
   k = k || {}; var baru = !k.NoID;
   var isi = '<form class="fgrid d2" id="fK" novalidate>' +
@@ -147,7 +166,7 @@ function formKaryawan(k) {
     '<div class="f"><label>Nama lengkap *</label><input class="inp" name="Nama" value="' + esc(k.Nama || '') + '"></div>' +
     '<div class="f"><label>Jenis kelamin</label><select class="inp" name="JenisKelamin">' + opsi(['Laki-laki', 'Perempuan'], k.JenisKelamin, '—') + '</select></div>' +
     '<div class="f"><label>Tanggal lahir</label><input class="inp" type="date" name="TglLahir" value="' + esc(k.TglLahir || '') + '"></div>' +
-    '<div class="f"><label>Golongan darah</label><select class="inp" name="GolDarah">' + opsi(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'], k.GolDarah, '—') + '</select></div>' +
+    '<div class="f"><label>Golongan darah</label><select class="inp" name="GolDarah">' + opsi(opsiGol(k.GolDarah), k.GolDarah, '—') + '</select></div>' +
     '<div class="f"><label>Jabatan</label><input class="inp" name="Jabatan" value="' + esc(k.Jabatan || '') + '"></div>' +
     '<div class="f"><label>Departemen</label><input class="inp" name="Departemen" list="dlDept" value="' + esc(k.Departemen || '') + '"><datalist id="dlDept">' + M().Departemen.map(function (d) { return '<option value="' + esc(d) + '">'; }).join('') + '</datalist></div>' +
     '<div class="f"><label>Section</label><input class="inp" name="Section" value="' + esc(k.Section || '') + '"></div>' +
@@ -179,7 +198,8 @@ function renderProfil(ctx) {
     var labFlag = function (m) {
       var x = [['BMI', m.BMI, m.FlagBMI], ['Gula', m.GulaDarah, m.FlagGula], ['TD', (m.Sistolik || '–') + '/' + (m.Diastolik || '–'), m.FlagSistolik === 'Ya' || m.FlagDiastolik === 'Ya' ? 'Ya' : ''], ['LDL', m.LDL, m.FlagLDL], ['TC', m.TotalKolesterol, m.FlagTC], ['Perokok', m.Merokok, m.Merokok === 'Ya' ? 'Ya' : '']];
       var p = (M().Parameter || []).filter(function (pm) { return m[pm.k] && !/^(normal|negatif|dalam batas)/i.test(m[pm.k]); }).map(function (pm) { return '<span class="ya">' + esc(pm.label) + ': ' + esc(m[pm.k]) + '</span>'; });
-      return '<div class="nilai-lab">' + x.filter(function (v) { return v[1] !== '' && v[1] != null && v[1] !== '–/–'; }).map(function (v) { return '<span class="' + (v[2] === 'Ya' ? 'ya' : '') + '">' + v[0] + ' ' + esc(v[1]) + '</span>'; }).join('') + p.join('') + '</div>';
+      return '<div class="nilai-lab">' + x.filter(function (v) { return v[1] !== '' && v[1] != null && v[1] !== '–/–'; }).map(function (v) { return '<span class="' + (v[2] === 'Ya' ? 'ya' : '') + '">' + v[0] + ' ' + esc(v[1]) + '</span>'; }).join('') + p.join('') +
+        (m.KatStres ? [['Depresi', m.SkorDepresi, m.KatDepresi], ['Kecemasan', m.SkorKecemasan, m.KatKecemasan], ['Stres', m.SkorStres, m.KatStres]].map(function (x) { return '<span class="' + (x[2] === 'Normal' ? '' : 'ya') + '" title="Hasil skrining DASS21">DASS21 ' + x[0] + ' ' + esc(x[1]) + ' · ' + esc(x[2]) + '</span>'; }).join('') : '') + '</div>';
     };
     var timeline = mcu.length ? mcu.map(function (m) {
       var fuM = fu.filter(function (f) { return f.IDMCU === m.IDMCU; });
@@ -254,7 +274,7 @@ Router.daftar('input', {
       var kPilih = kar.filter(function (k) { return k.NoID === String(pilihNo); })[0] || (det ? det.karyawan : null);
       var inp = function (n, lb, tipe, extra) { return '<div class="f"><label for="i' + n + '">' + lb + '</label><input class="inp' + (tipe === 'number' ? ' num' : '') + '" id="i' + n + '" name="' + n + '" type="' + (tipe || 'text') + '"' + (tipe === 'number' ? ' step="any" inputmode="decimal"' : '') + ' value="' + esc(m[n] == null ? '' : m[n]) + '"' + (extra || '') + '></div>'; };
       var sel = function (n, lb, list) { return '<div class="f"><label for="i' + n + '">' + lb + '</label><select class="inp" id="i' + n + '" name="' + n + '">' + opsi(list, m[n], '—') + '</select></div>'; };
-      var hasil = ['Normal', 'Abnormal'];
+      var hasil = ['Normal', 'Abnormal'], golAwal = (det && det.karyawan && det.karyawan.GolDarah) || (kPilih && kPilih.GolDarah) || '';
       var stBtn = [['FIT', 'fit', 'circle-check', 'FIT'], ['FU', 'fu', 'clock', 'FU'], ['Temporary UNFIT', 'tu', 'triangle-alert', 'Temp. UNFIT'], ['UNFIT', 'unfit', 'circle-x', 'UNFIT'], ['Menunggu Verifikasi', 'pend', 'hourglass', 'Menunggu']];
       var statusKini = m.Status || 'Menunggu Verifikasi';
       ctx.el.innerHTML = kepala(id ? 'Ubah Hasil MCU ' + esc(id) : 'Input Hasil Medical Check Up (MCU)', 'Lengkapi hasil pemeriksaan klinis dan verifikasi dokter untuk pembaruan status kelaikan kerja.', '<button class="btn" id="resetF" type="button">' + ikon('refresh-cw') + 'Reset Form</button>', 'Formulir F-03 • Rekam medis karyawan') +
@@ -265,13 +285,20 @@ Router.daftar('input', {
         '<div id="kartuK" class="mt"></div>' +
         '<div class="fgrid d2 mt">' + inp('TglMCU', 'Tanggal MCU *', 'date', ' max="' + hariIni() + '"') + sel('Kategori', 'Kategori MCU', mm.Kategori) +
         '<div class="f"><label for="iTipeMCU">Tipe MCU</label><input class="inp" id="iTipeMCU" name="TipeMCU" list="dlTipe" value="' + esc(m.TipeMCU || '') + '"><datalist id="dlTipe">' + mm.TipeMCU.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></div>' +
-        '<div class="f"><label for="iTempatMCU">Tempat MCU (Klinik/RS)</label><input class="inp" id="iTempatMCU" name="TempatMCU" list="dlKlinik" value="' + esc(m.TempatMCU || '') + '"><datalist id="dlKlinik">' + mm.Klinik.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></div></div></section>' +
+        '<div class="f"><label for="iTempatMCU">Tempat MCU (Klinik/RS)</label><input class="inp" id="iTempatMCU" name="TempatMCU" list="dlKlinik" value="' + esc(m.TempatMCU || '') + '"><datalist id="dlKlinik">' + mm.Klinik.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></div>' +
+        '<div class="f"><label for="iGolDarah">Golongan darah</label><select class="inp" id="iGolDarah" name="GolDarah">' + opsi(opsiGol(golAwal), golAwal, '—') + '</select><small>Tersimpan di data karyawan. Bisa diubah kapan saja di sini atau di profilnya.</small></div></div></section>' +
         '<section class="kartu" id="b2"><div class="kartu-h"><h2>' + ikon('stethoscope') + ' Bagian 2: Angka & Pemeriksaan Klinis</h2><button type="button" class="btn sm" id="btnScan" title="Isi otomatis dari PDF/foto hasil MCU klinik">' + ikon('scan-text') + ' Baca dari scan</button><input type="file" id="fileScan" accept="application/pdf,image/jpeg,image/png" hidden></div>' +
         '<div id="ocrHasil" hidden></div><div class="fgrid">' +
         inp('Visus', 'Visus (OD / OS)') + sel('Merokok', 'Merokok', ['Ya', 'Tidak']) + inp('BMI', 'BMI (kg/m²)', 'number') + inp('GulaDarah', 'Gula Darah (mg/dL)', 'number') + inp('Sistolik', 'TD Sistolik (mmHg)', 'number') + inp('Diastolik', 'TD Diastolik (mmHg)', 'number') +
         inp('LDL', 'LDL (mg/dL)', 'number') + inp('TotalKolesterol', 'Total Kolesterol (mg/dL)', 'number') + sel('Audiometri', 'Audiometri', hasil) + sel('Spirometri', 'Spirometri', hasil) + sel('XRay', 'X-Ray Thorax', hasil) +
         sel('MantouxTest', 'Mantoux Test', ['Negatif', 'Positif']) + sel('LogamBerat', 'Logam Berat', ['Dalam Batas Normal', 'Abnormal']) + inp('KadarPb', 'Pb darah (µg/dL)', 'number') + inp('KadarCr', 'Kromium urin (µg/L)', 'number') + sel('LabUrin', 'Lab Urin', hasil) + sel('LabDarah', 'Lab Darah', hasil) +
         '<div class="f penuh"><label for="iKet">Keterangan rujukan</label><input class="inp" id="iKet" name="KeteranganRujukan" placeholder="contoh: Audiometry ke SpTHT; Lipid profile" value="' + esc(m.KeteranganRujukan || '') + '"></div></div></section>' +
+        '<section class="kartu" id="bDass"><div class="kartu-h"><h2>' + ikon('activity') + ' DASS21: Depresi, Kecemasan, Stres</h2><button type="button" class="btn sm" id="btnDass" title="Baca lingkaran jawaban dari foto/PDF formulir DASS21">' + ikon('scan-text') + ' Baca formulir DASS21</button><input type="file" id="fileDass" accept="application/pdf,image/jpeg,image/png" hidden></div>' +
+        '<input type="hidden" name="DASS21" value="' + esc(m.DASS21 || '') + '"><div id="dassSkor" class="dass-skor"></div><div id="dassInfo" hidden></div>' +
+        '<details id="dassRinci"><summary>Lihat atau isi 21 jawaban</summary><p class="kecil muted" style="margin:8px 0">0 = tidak berlaku · 1 = kadang · 2 = cukup sering · 3 = sangat sering. Klik angka untuk mengoreksi.</p>' +
+        DASS.BUTIR.map(function (t, i) { return '<div class="dass-b" data-b="' + (i + 1) + '" role="radiogroup" aria-label="Butir ' + (i + 1) + '"><span class="num muted">' + (i + 1) + '</span><span class="t">' + esc(t) + '</span><span class="p">' + [0, 1, 2, 3].map(function (n) { return '<button type="button" role="radio" aria-checked="false" data-dass="' + n + '">' + n + '</button>'; }).join('') + '</span></div>'; }).join('') +
+        '<button type="button" class="btn sm hantu" id="dassKosong" style="margin-top:8px">Kosongkan DASS21</button></details>' +
+        '<p class="kecil muted" style="margin-top:10px">Hanya terlihat oleh Admin. Hasil skrining, bukan diagnosis, dan tidak dihitung sebagai faktor risiko.</p></section>' +
         '<section class="kartu" id="b3"><div class="kartu-h"><h2>' + ikon('shield-plus') + ' Langkah 2: Verifikasi Dokter</h2></div>' +
         '<div class="f"><span class="lbl">Status verifikasi (sesuai email dokter perusahaan)</span><div class="pilih-status" role="radiogroup">' + stBtn.map(function (s) { return '<label><input type="radio" name="Status" value="' + s[0] + '"' + (statusKini === s[0] ? ' checked' : '') + '><span class="s-' + s[1] + '">' + ikon(s[2], 'k') + s[3] + '</span></label>'; }).join('') + '</div></div>' +
         '<div id="verifWajib"><div class="f mt"><label for="iRek">Rekomendasi dokter</label><textarea class="inp" id="iRek" name="Rekomendasi" placeholder="contoh: Diet rendah lemak, berhenti merokok, evaluasi tekanan darah 1 bulan.">' + esc(m.Rekomendasi || '') + '</textarea></div>' +
@@ -287,7 +314,8 @@ Router.daftar('input', {
       kartuK(kPilih);
       var panel = function () {
         var v = nilaiForm(f), r = hitungRisikoKlien(v), A = mm.Ambang;
-        var lvl = r.Jml >= 4 ? ['Risiko Tinggi', 'var(--unfit)', 'var(--unfit-bg)'] : r.Jml >= 2 ? ['Risiko Sedang', 'var(--tu)', 'var(--tu-bg)'] : ['Risiko Rendah', 'var(--fit)', 'var(--fit-bg)'];
+        var tR = tingkatRisiko(r.Jml, risikoTerisi({ Merokok: v.Merokok, FlagBMI: r.FlagBMI, FlagGula: r.FlagGula, FlagSistolik: r.FlagSistolik, FlagDiastolik: r.FlagDiastolik, FlagLDL: r.FlagLDL, FlagTC: r.FlagTC }));
+        var lvl = [tR ? 'Risiko ' + tR : 'Belum dinilai', TINGKAT_RISIKO[tR].c, TINGKAT_RISIKO[tR].bg];
         var baris = function (lb, flag, nilaiV) { var ya = flag === 'Ya'; return '<div class="flag-baris"><span>' + lb + '</span>' + (flag === '' ? '<span class="chip">Belum diisi</span>' : '<span class="st ' + (ya ? 'st-unfit' : 'st-fit') + '">' + ikon(ya ? 'flag' : 'circle-check') + (ya ? 'Flag' + (nilaiV != null ? ' (' + esc(nilaiV) + ')' : '') : 'Normal') + '</span>') + '</div>'; };
         $('#panelRisiko', ctx.el).innerHTML = '<div class="kartu-h"><h2>' + ikon('activity') + ' Kalkulasi Faktor Risiko Otomatis</h2></div>' +
           '<div class="skor"><div><small class="muted kecil" style="text-transform:uppercase;letter-spacing:.04em">Skor risiko</small><br><b>Jumlah Faktor Risiko: <span style="color:' + lvl[1] + '">' + r.Jml + ' / 5</span></b></div><span class="chip" style="background:' + lvl[2] + ';color:' + lvl[1] + '">' + lvl[0] + '</span></div>' +
@@ -309,9 +337,15 @@ Router.daftar('input', {
         sar.hidden = !cocok.length && !q;
         sar.innerHTML = cocok.length ? cocok.map(function (k, i) { return '<div class="item" data-i="' + i + '" style="padding:10px 14px"><div><b>' + esc(k.Nama) + '</b><p class="num">' + esc(k.NoID) + ' · ' + esc(k.Departemen || '-') + '</p></div>' + lencana(k.Status) + '</div>'; }).join('') : (q ? '<div class="kosong kecil">Tidak ditemukan. <a href="#/karyawan" id="keTambah">Tambah karyawan baru</a></div>' : '');
       };
-      var pilih = function (k) { f.NoID.value = k.NoID; cari.value = k.NoID + ' - ' + k.Nama; sar.hidden = true; kartuK(k); panel(); };
+      /* golongan darah mengikuti karyawan yang dipilih; hasil scan dipakai bila data karyawan masih kosong */
+      var ikutGol = function (k) {
+        var el = f.elements.GolDarah, scan = el.classList.contains('ocr-isi') ? el.value : ''; golAwal = (k && k.GolDarah) || '';
+        el.innerHTML = opsi(opsiGol(golAwal), golAwal || scan, '—'); if (golAwal) el.classList.remove('ocr-isi');
+        if (scan && golAwal && golAwal.replace(/[+-]$/, '') !== scan.replace(/[+-]$/, '')) Toast.tampil('Golongan darah di scan (' + scan + ') berbeda dengan data karyawan (' + golAwal + '). Periksa dulu.', true);
+      };
+      var pilih = function (k) { ikutGol(k); f.NoID.value = k.NoID; cari.value = k.NoID + ' - ' + k.Nama; sar.hidden = true; kartuK(k); panel(); };
       if (!id) {
-        cari.addEventListener('input', function () { f.NoID.value = ''; kartuK(null); tampilSaran(); });
+        cari.addEventListener('input', function () { if (f.NoID.value) ikutGol(null); f.NoID.value = ''; kartuK(null); tampilSaran(); });
         cari.addEventListener('keydown', function (e) { if (sar.hidden || !cocok.length) return; if (e.key === 'ArrowDown') { idx = Math.min(cocok.length - 1, idx + 1); e.preventDefault(); } else if (e.key === 'ArrowUp') { idx = Math.max(0, idx - 1); e.preventDefault(); } else if (e.key === 'Enter') { e.preventDefault(); pilih(cocok[Math.max(0, idx)]); return; } $$('[data-i]', sar).forEach(function (x, i) { x.style.background = i === idx ? 'var(--teal-bg)' : ''; }); });
         sar.addEventListener('mousedown', function (e) { var it = e.target.closest('[data-i]'); if (it) { e.preventDefault(); pilih(cocok[+it.getAttribute('data-i')]); } });
         cari.addEventListener('blur', function () { setTimeout(function () { sar.hidden = true; }, 150); });
@@ -328,7 +362,43 @@ Router.daftar('input', {
       $('#resetF', ctx.el).onclick = function () { Modal.konfirmasi('Reset form?', 'Semua isian yang belum disimpan akan dikosongkan.', 'Reset').then(function (y) { if (y) { location.hash = '#/input'; Router.tampilkan(); } }); };
       /* baca hasil MCU dari scan (OCR Google Drive) */
       var fs = $('#fileScan', ctx.el), bs = $('#btnScan', ctx.el), oh = $('#ocrHasil', ctx.el);
-      var LABEL_OCR = { TglMCU: 'Tanggal MCU', TempatMCU: 'Tempat MCU', Visus: 'Visus', Merokok: 'Merokok', BMI: 'BMI', GulaDarah: 'Gula darah', Sistolik: 'Sistolik', Diastolik: 'Diastolik', LDL: 'LDL', TotalKolesterol: 'Total kolesterol', Audiometri: 'Audiometri', Spirometri: 'Spirometri', XRay: 'X-Ray', MantouxTest: 'Mantoux', TipeMCU: 'Tipe MCU', KeteranganRujukan: 'Keterangan rujukan', KadarPb: 'Pb darah', KadarCr: 'Kromium urin', LogamBerat: 'Logam berat', LabUrin: 'Lab urin', LabDarah: 'Lab darah' };
+      var LABEL_OCR = { TglMCU: 'Tanggal MCU', TempatMCU: 'Tempat MCU', Visus: 'Visus', Merokok: 'Merokok', BMI: 'BMI', GulaDarah: 'Gula darah', Sistolik: 'Sistolik', Diastolik: 'Diastolik', LDL: 'LDL', TotalKolesterol: 'Total kolesterol', Audiometri: 'Audiometri', Spirometri: 'Spirometri', XRay: 'X-Ray', MantouxTest: 'Mantoux', TipeMCU: 'Tipe MCU', KeteranganRujukan: 'Keterangan rujukan', KadarPb: 'Pb darah', KadarCr: 'Kromium urin', LogamBerat: 'Logam berat', GolDarah: 'Golongan darah', LabUrin: 'Lab urin', LabDarah: 'Lab darah' };
+      /* DASS21: 21 jawaban di layar ↔ satu isian tersembunyi "1-0-2-…" */
+      var jwb = DASS.BUTIR.map(function () { return null; }), dInfo = $('#dassInfo', ctx.el);
+      String(f.elements.DASS21.value || '').split('-').forEach(function (v, i) { if (/^[0-3]$/.test(v) && i < 21) jwb[i] = +v; });
+      var gambarDass = function () {
+        var n = jwb.filter(function (v) { return v !== null; }).length;
+        f.elements.DASS21.value = n ? jwb.map(function (v) { return v === null ? '' : v; }).join('-') : '';
+        $$('.dass-b', ctx.el).forEach(function (b, i) { $$('[data-dass]', b).forEach(function (x, c) { x.classList.toggle('on', jwb[i] === c); x.setAttribute('aria-checked', jwb[i] === c); }); b.classList.toggle('kosong-b', n > 0 && jwb[i] === null); });
+        $('#dassSkor', ctx.el).innerHTML = !n ? '<span class="chip">Belum diisi</span>' : DASS.hitung(jwb).map(function (s) { return '<span class="chip ' + warnaDass(s.kategori) + '">' + s.label + ': <b class="num">' + (s.skor === null ? '–' : s.skor) + '</b>' + (s.kategori ? ' · ' + s.kategori : '') + '</span>'; }).join('') + (n < 21 ? '<span class="chip merah">' + (21 - n) + ' butir belum terisi</span>' : '');
+      };
+      gambarDass();
+      ctx.on('click', '[data-dass]', function (e, b) { var w = b.closest('.dass-b'); jwb[+w.getAttribute('data-b') - 1] = +b.getAttribute('data-dass'); w.classList.remove('ragu'); gambarDass(); });
+      $('#dassKosong', ctx.el).onclick = function () { jwb = jwb.map(function () { return null; }); $$('.dass-b', ctx.el).forEach(function (b) { b.classList.remove('ragu'); }); dInfo.hidden = true; gambarDass(); };
+      var infoDass = function (jenis, isi) { dInfo.hidden = false; dInfo.innerHTML = '<div class="catatan ' + jenis + '" style="margin:10px 0">' + ikon(jenis === 'info' ? 'scan-text' : 'triangle-alert') + '<span>' + isi + '</span></div>'; };
+      var isiDass = function (d) {
+        var beda = jwb.some(function (v, i) { return v !== null && v !== d.jawaban[i]; });
+        return (beda ? Modal.konfirmasi('Ganti jawaban DASS21?', 'Jawaban di formulir yang dibaca berbeda dengan isian sekarang.', 'Ganti') : Promise.resolve(true)).then(function (y) {
+          if (!y) return;
+          jwb = d.jawaban.slice(); gambarDass();
+          $$('.dass-b', ctx.el).forEach(function (b, i) { b.classList.toggle('ragu', d.ragu.indexOf(i + 1) >= 0); });
+          $('#dassRinci', ctx.el).open = true;
+          var n = jwb.filter(function (v) { return v !== null; }).length;
+          infoDass(d.ragu.length ? 'warn' : 'info', d.kosong ? 'Tabel DASS21 ditemukan, tetapi tanda jawabannya tidak terbaca. Isi lewat daftar di bawah.' :
+            '<b>' + n + ' dari 21 jawaban terbaca.</b> ' + (d.ragu.length ? 'Periksa butir berwarna kuning: ' + d.ragu.join(', ') + '. ' : '') + 'Cocokkan dengan kertasnya sebelum menyimpan.' + (f.NoID.value ? '' : ' Formulir DASS21 tidak memuat nama, jadi pastikan karyawan yang dipilih benar.'));
+        });
+      };
+      var fd = $('#fileDass', ctx.el), bd = $('#btnDass', ctx.el);
+      bd.onclick = function () { fd.value = ''; fd.click(); };
+      fd.onchange = function () {
+        var file = fd.files[0]; if (!file) return;
+        if (!/^(application\/pdf|image\/(jpeg|png))$/.test(file.type)) return Toast.tampil('Format harus PDF, JPG, atau PNG.', true);
+        sibuk(bd, DASS.baca(file).then(function (d) {
+          if (d) return isiDass(d);
+          $('#dassRinci', ctx.el).open = true;
+          infoDass('warn', 'Tabel DASS21 tidak ditemukan di berkas ini. Pastikan seluruh tabel terlihat dan tidak terpotong, lalu coba lagi, atau isi lewat daftar di bawah.');
+        }).catch(Toast.galat));
+      };
       var isiDariScan = function (r) {
         /* laporan terpisah (mis. PbCr) milik karyawan yang sudah punya MCU di tanggal dekat → tawarkan melengkapi MCU itu */
         if (!id && r.mcuSama && r.karyawan && r.karyawan.cocok && !r._lanjutBaru) {
@@ -339,16 +409,6 @@ Router.daftar('input', {
           });
         }
         var nilai = r.nilai || {}, kosong = [], beda = [];
-        Object.keys(nilai).forEach(function (k) {
-          var el = f.elements[k]; if (!el || el.type === 'file') return;
-          var lama = String(el.value || '').trim(), baru = String(nilai[k]);
-          if (!lama) kosong.push(k); else if (lama !== baru) beda.push(k);
-        });
-        var terapkan = function (daftar) {
-          daftar.forEach(function (k) { var el = f.elements[k]; el.value = nilai[k]; el.classList.add('ocr-isi'); });
-          f.dispatchEvent(new Event('change'));
-          return daftar.length;
-        };
         /* karyawan di dokumen → pilih otomatis bila formulir belum memilih karyawan */
         var kr = r.karyawan || {}, dok = kr.dokumen || {}, ck = kr.cocok, infoK = '';
         var labelDok = esc([dok.nama, dok.noid].filter(String).join(' · '));
@@ -362,13 +422,25 @@ Router.daftar('input', {
         } else if (!ck && labelDok && !f.NoID.value) {
           infoK = '<br>' + ikon('user-x') + ' Dokumen atas nama <b>' + labelDok + '</b> belum ditemukan di menu Karyawan. Pilih karyawan secara manual, atau daftarkan dulu lewat Karyawan → Tambah Karyawan.';
         }
+        Object.keys(nilai).forEach(function (k) {
+          var el = f.elements[k]; if (!el || el.type === 'file') return;
+          var lama = String(el.value || '').trim(), baru = String(nilai[k]);
+          if (k === 'GolDarah' && lama && lama !== baru && lama.replace(/[+-]$/, '') === baru.replace(/[+-]$/, '')) { if (!/[+-]$/.test(lama)) kosong.push(k); else if (/[+-]$/.test(baru)) beda.push(k); return; }   // rhesus baru melengkapi data lama
+          if (!lama) kosong.push(k); else if (lama !== baru) beda.push(k);
+        });
+        var terapkan = function (daftar) {
+          daftar.forEach(function (k) { var el = f.elements[k]; el.value = nilai[k]; el.classList.add('ocr-isi'); });
+          f.dispatchEvent(new Event('change'));
+          return daftar.length;
+        };
         var tampil = function (n) {
+          if (r.dass) isiDass(r.dass);
           oh.hidden = false;
           oh.innerHTML = '<div class="catatan ' + (n ? 'info' : 'warn') + '" style="margin-bottom:12px">' + ikon(n ? 'scan-text' : 'triangle-alert') + '<span>' +
-            (n ? '<b>' + n + ' nilai terisi dari scan</b> (ditandai kuning). Periksa sekali lagi dengan berkas aslinya sebelum menyimpan.' : 'Tidak ada nilai baru yang bisa dibaca dari berkas ini. Pastikan scan tegak, jelas, dan tidak buram.') + infoK +
+            (n ? '<b>' + n + ' nilai terisi dari scan</b> (ditandai kuning). Periksa sekali lagi dengan berkas aslinya sebelum menyimpan.' : r.dass ? 'Jawaban DASS21 terbaca dari berkas ini. Lihat bagian DASS21 di bawah.' : 'Tidak ada nilai baru yang bisa dibaca dari berkas ini. Pastikan scan tegak, jelas, dan tidak buram.') + infoK +
             (r.teks ? '<details style="margin-top:6px"><summary>Lihat teks hasil baca</summary><pre class="ocr-teks"></pre></details>' : '') + '</span></div>';
           var pre = $('.ocr-teks', oh); if (pre) pre.textContent = r.teks;
-          Toast.tampil(n ? n + ' nilai terisi · periksa sebelum simpan' : 'Tidak ada nilai yang terbaca', !n);
+          Toast.tampil(n || r.dass ? (n ? n + ' nilai' : 'DASS21') + ' terisi · periksa sebelum simpan' : 'Tidak ada nilai yang terbaca', !n && !r.dass);
         };
         if (!beda.length) return tampil(terapkan(kosong));
         return Modal.konfirmasi('Ganti isian yang sudah ada?', 'Hasil scan berbeda dengan isian sekarang:<ul style="margin:8px 0 0;padding-left:18px">' + beda.map(function (k) { return '<li>' + esc(LABEL_OCR[k] || k) + ': <s>' + esc(f.elements[k].value) + '</s> → <b>' + esc(nilai[k]) + '</b></li>'; }).join('') + '</ul>', 'Ganti').then(function (y) {
@@ -381,13 +453,18 @@ Router.daftar('input', {
         var file = fs.files[0]; if (!file) return;
         if (!/^(application\/pdf|image\/(jpeg|png))$/.test(file.type)) return Toast.tampil('Format harus PDF, JPG, atau PNG.', true);
         if (file.size > 5242880 && !/^image/.test(file.type)) return Toast.tampil('Ukuran PDF maksimal 5 MB.', true);
-        sibuk(bs, bacaBerkas(file).then(function (b) { return T('ocr.baca', { berkas: b }); }).then(isiDariScan, Toast.galat));
+        /* formulir DASS21 yang ikut di berkas yang sama dibaca sekalian (di peramban) */
+        var dass = DASS.baca(file, true).catch(function () { return null; });
+        sibuk(bs, bacaBerkas(file).then(function (b) { return T('ocr.baca', { berkas: b }); }).then(function (r) {
+          return dass.then(function (d) { if (d && !d.kosong) r.dass = { jawaban: d.jawaban, ragu: d.ragu }; return isiDariScan(r); });
+        }, function (e) { Toast.galat(e); return dass.then(function (d) { if (d && !d.kosong) return isiDass(d); }); }));
       };
       f.addEventListener('input', function (e) { if (e.target.classList) e.target.classList.remove('ocr-isi'); });
       /* simpan */
       var kirim = function (konfirmasi) {
         try { sessionStorage.removeItem('ocrTitip'); } catch (e) { }
         var v = nilaiForm(f); delete v.Bukti;
+        if (v.GolDarah === golAwal) delete v.GolDarah;                 /* hanya dikirim bila berubah */
         if (id) v.IDMCU = id;
         if (!v.NoID) { tandaiGalat(f, { NoID: 'Pilih karyawan dari daftar' }); cari.classList.add('salah'); cari.focus(); return Promise.resolve(); }
         return bacaBerkas(buktiFile).then(function (b) {
@@ -396,6 +473,7 @@ Router.daftar('input', {
           if (e.code === 'KONFIRMASI') {
             return Modal.konfirmasi('Periksa kembali sebelum menyimpan', '<ul style="margin:0;padding-left:18px">' + e.fields.peringatan.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul><p class="muted kecil" style="margin-top:10px">Lanjutkan bila angka sudah benar.</p>', 'Tetap simpan').then(function (y) { if (y) return kirim(true); });
           }
+          if (e.fields && e.fields.DASS21) { $('#dassRinci', ctx.el).open = true; infoDass('err', esc(e.fields.DASS21)); }
           if (e.fields) { if (e.fields.Bukti) zona.classList.add('salah'); tandaiGalat(f, e.fields); Toast.tampil(e.message, true); return; }
           Toast.galat(e);
         });
@@ -491,9 +569,9 @@ function lapKuartal(ctx, s, kepalaL) {
       indK('RKK', I.RKK == null ? '–' : angka(I.RKK) + '%', 'Rasio Kelayakan Kerja', 'var(--fit)') + indK('CMR', I.CMR == null ? '–' : angka(I.CMR) + '%', 'Crude Morbidity Rate') + indK('MFR', I.MFR == null ? '–' : angka(I.MFR, 1), 'Morbidity Frequency Rate') + indK('SSR', I.SSR == null ? '–' : angka(I.SSR), 'Sickness Severity Rate') + indK('Keparahan Absensi', I.KeparahanAbsensi == null ? '–' : angka(I.KeparahanAbsensi, 1), 'Hari hilang / juta jam', 'var(--tu)') + indK('Kasus PAK', angka(I.PAK, 0), 'Penyakit Akibat Kerja', 'var(--fit)') + '</div></section>' +
       '<section class="sec"><h3>2. Faktor Risiko Lingkungan Kerja</h3><p>Centang per kuartal lewat tombol "Isi Data Kuartal".</p>' + tbl(['Faktor Risiko', 'Ada/Tidak', 'Keterangan'], L.lingkungan.map(function (x) { return [esc(x.Faktor), x.Ada === 'Ada' ? '<span class="st st-tu">' + ikon('triangle-alert') + 'Ada</span>' : '<span class="muted">' + esc(x.Ada || '-') + '</span>', esc(x.Keterangan || '')]; })) + '</section>' +
       '<section class="sec"><h3>3. Data Faktor Risiko Kesehatan Karyawan</h3><p>' + L.jumlahMcu + ' karyawan menjalani MCU pada periode ini. Persentase dari jumlah karyawan yang MCU.</p><div class="grid g2">' +
-      tbl(['Jumlah Faktor Risiko', 'Jumlah Karyawan', '%'], L.sebaran.map(function (x) { return [x.j, x.n, x.pct + '%']; }), true) + tbl(['Abnormal Faktor Risiko Kesehatan', 'Jumlah', '%'], L.abnormal.map(function (x) { return [esc(x.label), x.n, x.pct + '%']; }), true) + '</div></section>' +
+      tbl(['Jumlah Faktor Risiko', 'Jumlah Karyawan', '%'], L.sebaran.map(function (x) { return [x.j, x.n, x.pct + '%']; }).concat((L.tingkat || []).map(function (x) { return ['<b style="color:' + TINGKAT_RISIKO[x.tingkat].c + '">' + esc(x.label) + '</b>', x.n, x.pct + '%']; })), true) + tbl(['Abnormal Faktor Risiko Kesehatan', 'Jumlah', '%'], L.abnormal.map(function (x) { return [esc(x.label), x.n, x.pct + '%']; }), true) + '</div></section>' +
       '<section class="sec"><h3>4. Analisis Hasil MCU (Parameter Normal/Abnormal)</h3><p>Keterangan rujukan dapat diisi lewat "Isi Data Kuartal".</p>' + tbl(['Parameter MCU', 'Normal', 'Abnormal', 'Keterangan'], L.parameter.map(function (x) { return [esc(x.label), '<span style="color:var(--fit)">' + (x.normal || '-') + '</span>', '<span style="color:' + (x.abnormal ? 'var(--tu)' : 'inherit') + '">' + (x.abnormal || '-') + '</span>', esc(x.ket || '-')]; })) + '</section>' +
-      '<section class="sec"><h3>5. Grafik Faktor Risiko Kesehatan</h3><div class="grid g2"><div class="kartu">' + (L.jumlahMcu ? Grafik.hbar(L.abnormal, { total: L.jumlahMcu }) : kosong('Belum ada MCU.')) + '</div><div class="kartu">' + (L.jumlahMcu ? Grafik.sebaran(L.sebaran.map(function (x) { return x.n; })) : kosong('Belum ada MCU.')) + '</div></div></section>' +
+      '<section class="sec"><h3>5. Grafik Faktor Risiko Kesehatan</h3><div class="grid g2"><div class="kartu">' + (L.jumlahMcu ? Grafik.hbar(L.abnormal, { total: L.jumlahMcu }) : kosong('Belum ada MCU.')) + '</div><div class="kartu">' + (L.jumlahMcu ? Grafik.sebaran(L.sebaran.map(function (x) { return x.n; }), { batas: batasRisiko() }) : kosong('Belum ada MCU.')) + '</div></div></section>' +
       '<section class="sec"><h3>6. Rencana Program Kesehatan</h3>' + (L.program.length ? '<ol style="margin:0;padding-left:20px;display:grid;gap:6px">' + L.program.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ol>' : '<p class="muted">Belum ada program. Isi lewat "Isi Data Kuartal".</p>') + '</section>' +
       '<p style="text-align:right;margin-top:24px">' + esc(L.tempatTanggal) + '</p><div class="ttd"><div><small>Dibuat oleh,</small><b>' + esc(L.ttd.dibuat.nama || '(………………)') + '</b><small>' + esc(L.ttd.dibuat.jabatan) + '</small></div><div><small>Diketahui oleh,</small><b>' + esc(L.ttd.diketahui.nama || '(………………)') + '</b><small>' + esc(L.ttd.diketahui.jabatan) + '</small></div><div><small>Disetujui oleh,</small><b>' + esc(L.ttd.disetujui.nama || '(………………)') + '</b><small>' + esc(L.ttd.disetujui.jabatan) + '</small></div></div></article>';
     $('#lpPer', ctx.el).onchange = function (e) { s.periode = e.target.value; Router.tampilkan({ tetapGulir: true }); };
@@ -505,7 +583,7 @@ function lapKuartal(ctx, s, kepalaL) {
       var b = this;
       Modal.konfirmasi('Terbitkan Laporan ' + esc(L.periode.kuartal) + '?', 'Sistem menyusun dokumen dari template Google Docs, lalu menyimpan PDF dan DOCX ke folder Drive "Laporan Kuartal/' + L.periode.tahun + '". Proses ±20–60 detik.', 'Terbitkan').then(function (y) {
         if (!y) return;
-        sibuk(b, Promise.all([Grafik.kePng(Grafik.hbarSvg(L.abnormal, { total: L.jumlahMcu }), 1100), Grafik.kePng(Grafik.sebaran(L.sebaran.map(function (x) { return x.n; }), { terang: true }), 1000)]).then(function (png) {
+        sibuk(b, Promise.all([Grafik.kePng(Grafik.hbarSvg(L.abnormal, { total: L.jumlahMcu }), 1100), Grafik.kePng(Grafik.sebaran(L.sebaran.map(function (x) { return x.n; }), { terang: true, batas: batasRisiko() }), 1000)]).then(function (png) {
           Toast.tampil('Menyusun laporan… mohon tunggu');
           return T('dok.kuartal', { periode: L.periode.kuartal, grafik: { abnormal: png[0], sebaran: png[1] } }, { batasMs: 180000, sesudah: [['lap.kuartal', { periode: s.periode }]] });
         }).then(function (r) { Toast.tampil('Laporan terbit · ' + r.Nomor); Router.tampilkan({ diam: true }); return bukaBerkas(r.FileIdPDF); }, Toast.galat));
@@ -535,14 +613,16 @@ function lapRekap(ctx, s, kepalaL) {
   var f = s.rekap;
   return Q('lap.rekap', f).then(function (d) {
     if (ctx.basi()) return;
-    var rows = d.rows;
+    var tk = function (r) { return tingkatRisiko(r.JmlFaktorRisiko === '' ? '' : +r.JmlFaktorRisiko, risikoTerisi(r)); };
+    var rows = d.rows.filter(function (r) { return cocokRisiko(tk(r), s.risiko); });
     ctx.el.innerHTML = kepalaL + '<div class="kartu filter tak-cetak" style="padding:14px 16px"><select class="inp" id="rPer" style="max-width:280px">' + pilihanPeriode(f.jenis + ':' + f.nilai) + '</select><select class="inp" id="rDept" style="max-width:200px">' + opsi(M().Departemen, f.dept, 'Semua Departemen') + '</select><select class="inp" id="rSt" style="max-width:200px">' + opsi(M().Status, f.status, 'Semua Status') + '</select><select class="inp" id="rKat" style="max-width:200px">' + opsi(M().Kategori, f.kategori, 'Semua Kategori') + '</select>' +
-      '<span style="flex:1"></span><button class="btn" id="xls">' + ikon('file-spreadsheet') + 'Unduh Excel (Summary MCU)</button><button class="btn" id="pdf">' + ikon('printer') + 'Cetak / PDF</button></div>' +
-      '<div class="kartu rapat mt"><div class="halaman-nav" style="border-bottom:1px solid var(--line)"><b>' + rows.length + ' pemeriksaan · ' + esc(d.periode.label) + '</b><span class="muted kecil">Kolom lengkap ada di berkas Excel</span></div>' +
+      '<span style="flex:1"></span><button class="btn" id="xls">' + ikon('file-spreadsheet') + 'Unduh Excel (Summary MCU)</button><button class="btn" id="pdf">' + ikon('printer') + 'Cetak / PDF</button></div>' + saringRisiko(d.rows.map(tk), s.risiko) +
+      '<div class="kartu rapat mt"><div class="halaman-nav" style="border-bottom:1px solid var(--line)"><b>' + rows.length + ' pemeriksaan · ' + (s.risiko ? (s.risiko === '-' ? 'Belum dinilai' : 'Risiko ' + esc(s.risiko)) + ' · ' : '') + esc(d.periode.label) + '</b><span class="muted kecil">Kolom lengkap ada di berkas Excel</span></div>' +
       (rows.length ? '<div class="tabel-w"><table class="t"><thead><tr><th>Tgl MCU</th><th>NoID</th><th>Nama</th><th>Departemen</th><th>Kategori</th><th>BMI</th><th>Gula</th><th>TD</th><th>LDL</th><th>TC</th><th>Risiko</th><th>Status</th><th>Berikutnya</th></tr></thead><tbody>' +
-        rows.map(function (r) { var fl = function (v, fg) { return '<td class="num" style="' + (fg === 'Ya' ? 'color:var(--unfit);font-weight:600' : '') + '">' + (v === '' ? '–' : esc(v)) + '</td>'; }; return '<tr class="klik" data-noid="' + esc(r.NoID) + '"><td class="num">' + tglId(r.TglMCU) + '</td><td class="num muted">' + esc(r.NoID) + '</td><td class="nama">' + esc(r.Nama) + '</td><td>' + esc(r.Departemen) + '</td><td>' + esc(r.Kategori) + '</td>' + fl(r.BMI, r.FlagBMI) + fl(r.GulaDarah, r.FlagGula) + '<td class="num">' + (r.Sistolik || '–') + '/' + (r.Diastolik || '–') + '</td>' + fl(r.LDL, r.FlagLDL) + fl(r.TotalKolesterol, r.FlagTC) + '<td>' + barRisiko(r.JmlFaktorRisiko === '' ? '' : +r.JmlFaktorRisiko) + '</td><td>' + lencana(r.Status) + '</td><td class="num">' + tglId(r.TglMCUBerikutnya) + '</td></tr>'; }).join('') + '</tbody></table></div>' : kosong('Tidak ada data MCU untuk filter ini.', 'file-spreadsheet')) + '</div>';
+        rows.map(function (r) { var fl = function (v, fg) { return '<td class="num" style="' + (fg === 'Ya' ? 'color:var(--unfit);font-weight:600' : '') + '">' + (v === '' ? '–' : esc(v)) + '</td>'; }; return '<tr class="klik" data-noid="' + esc(r.NoID) + '"><td class="num">' + tglId(r.TglMCU) + '</td><td class="num muted">' + esc(r.NoID) + '</td><td class="nama">' + esc(r.Nama) + '</td><td>' + esc(r.Departemen) + '</td><td>' + esc(r.Kategori) + '</td>' + fl(r.BMI, r.FlagBMI) + fl(r.GulaDarah, r.FlagGula) + '<td class="num">' + (r.Sistolik || '–') + '/' + (r.Diastolik || '–') + '</td>' + fl(r.LDL, r.FlagLDL) + fl(r.TotalKolesterol, r.FlagTC) + '<td>' + barRisiko(r.JmlFaktorRisiko === '' ? '' : +r.JmlFaktorRisiko, risikoTerisi(r)) + '</td><td>' + lencana(r.Status) + '</td><td class="num">' + tglId(r.TglMCUBerikutnya) + '</td></tr>'; }).join('') + '</tbody></table></div>' : kosong('Tidak ada data MCU untuk filter ini.', 'file-spreadsheet')) + '</div>';
     var ubah = function () { var p = $('#rPer', ctx.el).value.split(':'); s.rekap = { jenis: p[0], nilai: p[1], dept: $('#rDept', ctx.el).value, status: $('#rSt', ctx.el).value, kategori: $('#rKat', ctx.el).value }; Router.tampilkan({ tetapGulir: true }); };
     ['#rPer', '#rDept', '#rSt', '#rKat'].forEach(function (x) { $(x, ctx.el).onchange = ubah; });
+    ctx.on('click', '[data-risiko]', function (e, b) { s.risiko = b.getAttribute('data-risiko'); Router.tampilkan({ tetapGulir: true }); });
     ctx.on('click', 'tr[data-noid]', function (e, r) { location.hash = '#/karyawan/' + encodeURIComponent(r.getAttribute('data-noid')); });
     $('#pdf', ctx.el).onclick = function () { window.print(); };
     $('#xls', ctx.el).onclick = function () {
@@ -664,11 +744,12 @@ function setProfil(w, d) {
 function setMaster(w) {
   var m = M();
   var daftarK = [['Departemen', 'Departemen'], ['Kategori', 'Kategori MCU'], ['TipeMCU', 'Tipe MCU'], ['Klinik', 'Klinik / RS'], ['KategoriFU', 'Kategori follow-up']];
-  var peta = function (jenis, judul, ket, nilai) { return '<div class="kartu"><h3>' + judul + '</h3><p class="muted kecil" style="margin:4px 0 12px">' + ket + '</p><form data-peta="' + jenis + '" class="grid" style="gap:10px">' + Object.keys(nilai).map(function (k) { return '<div style="display:grid;grid-template-columns:minmax(0,1fr) 130px;gap:10px;align-items:center"><span>' + esc(k) + '</span><input class="inp num" name="' + esc(k) + '" value="' + esc(nilai[k]) + '"></div>'; }).join('') + '<button class="btn k" type="submit">' + ikon('save', 'k') + 'Simpan</button></form></div>'; };
+  var peta = function (jenis, judul, ket, nilai, label) { return '<div class="kartu"><h3>' + judul + '</h3><p class="muted kecil" style="margin:4px 0 12px">' + ket + '</p><form data-peta="' + jenis + '" class="grid" style="gap:10px">' + Object.keys(nilai).map(function (k) { return '<div style="display:grid;grid-template-columns:minmax(0,1fr) 130px;gap:10px;align-items:center"><span>' + esc((label && label[k]) || k) + '</span><input class="inp num" aria-label="' + esc((label && label[k]) || k) + '" name="' + esc(k) + '" value="' + esc(nilai[k]) + '"></div>'; }).join('') + '<button class="btn k" type="submit">' + ikon('save', 'k') + 'Simpan</button></form></div>'; };
   var interval = {}; m.Kategori.forEach(function (k) { interval[k] = m.Interval[k] != null ? m.Interval[k] : 12; });
-  w.innerHTML = '<div class="grid g3">' + peta('Ambang', 'Ambang batas faktor risiko', 'Nilai di ATAS ambang = flag "Ya". Berlaku untuk input baru & yang diubah.', m.Ambang) + peta('Interval', 'Interval MCU (bulan)', 'TglMCUBerikutnya = TglMCU + interval kategori.', interval) + peta('Rentang', 'Rentang wajar (min-max)', 'Di luar rentang memunculkan peringatan konfirmasi.', m.Rentang) + '</div>' +
-    '<div class="grid g3 mt">' + daftarK.map(function (x) { return '<div class="kartu"><h3>' + x[1] + '</h3><p class="muted kecil" style="margin:4px 0 12px">Satu nilai per baris. Urutan = urutan tampil.</p><form data-daftar="' + x[0] + '" class="grid" style="gap:10px"><textarea class="inp" rows="7">' + esc(m[x[0]].join('\n')) + '</textarea><button class="btn k" type="submit">' + ikon('save', 'k') + 'Simpan</button></form></div>'; }).join('') + '</div>';
-  var simpan = function (jenis, nilai, btn) { sibuk(btn, T('set.master', { jenis: jenis, nilai: nilai }).then(function (mBaru) { Sesi.boot.master = mBaru; Sesi.terapkanBoot(Sesi.boot); Toast.tampil('Master ' + jenis + ' tersimpan'); }, Toast.galat)); };
+  w.innerHTML = '<div class="grid g3 g-set">' + peta('Ambang', 'Ambang batas faktor risiko', 'Nilai di ATAS ambang = flag "Ya". Berlaku untuk input baru & yang diubah.', m.Ambang) +
+    peta('TingkatRisiko', 'Tingkat risiko', 'Jumlah faktor (dari 5) mulai disebut Sedang dan Tinggi. Di bawah batas Sedang = Rendah. Langsung berlaku untuk semua data.', { Sedang: batasRisiko().sedang, Tinggi: batasRisiko().tinggi }, { Sedang: 'Sedang, mulai dari', Tinggi: 'Tinggi, mulai dari' }) + peta('Interval', 'Interval MCU (bulan)', 'TglMCUBerikutnya = TglMCU + interval kategori.', interval) + peta('Rentang', 'Rentang wajar (min-max)', 'Di luar rentang memunculkan peringatan konfirmasi.', m.Rentang) +
+    daftarK.map(function (x) { return '<div class="kartu"><h3>' + x[1] + '</h3><p class="muted kecil" style="margin:4px 0 12px">Satu nilai per baris. Urutan = urutan tampil.</p><form data-daftar="' + x[0] + '" class="grid" style="gap:10px"><textarea class="inp" rows="7">' + esc(m[x[0]].join('\n')) + '</textarea><button class="btn k" type="submit">' + ikon('save', 'k') + 'Simpan</button></form></div>'; }).join('') + '</div>';
+  var simpan = function (jenis, nilai, btn) { sibuk(btn, T('set.master', { jenis: jenis, nilai: nilai }).then(function (mBaru) { Sesi.boot.master = mBaru; Sesi.terapkanBoot(Sesi.boot); Toast.tampil(jenis === 'TingkatRisiko' ? 'Batas tingkat risiko tersimpan' : 'Master ' + jenis + ' tersimpan'); }, function (e) { Toast.galat(/Jenis master tidak dikenal/.test(e.message) ? { message: 'Backend belum diperbarui. Tempel berkas backend 1.0.10, lalu buat Versi baru di Apps Script.' } : e); })); };
   $$('form[data-peta]', w).forEach(function (f) { f.addEventListener('submit', function (e) { e.preventDefault(); simpan(f.getAttribute('data-peta'), nilaiForm(f), $('button', f)); }); });
   $$('form[data-daftar]', w).forEach(function (f) { f.addEventListener('submit', function (e) { e.preventDefault(); simpan(f.getAttribute('data-daftar'), $('textarea', f).value.split('\n').map(function (x) { return x.trim(); }).filter(String), $('button', f)); }); });
 }

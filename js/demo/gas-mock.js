@@ -83,6 +83,8 @@
       this.getLastRow = function () { for (var i = sh.data.length - 1; i >= 0; i--) if (sh.data[i] && sh.data[i].some(function (x) { return x !== '' && x != null; })) return i + 1; return 0; };
       this.getLastColumn = function () { var m = 0; sh.data.forEach(function (r) { if (r) for (var j = r.length - 1; j >= 0; j--) if (r[j] !== '' && r[j] != null) { m = Math.max(m, j + 1); break; } }); return m; };
       this.getRange = function (r, c, nr, nc) { return new Range(sh, r, c, nr || 1, nc || 1); };
+      this.getMaxColumns = function () { return Math.max(26, this.getLastColumn()); };
+      this.insertColumnsAfter = function () { return this; };
       this.getMaxRows = function () { return Math.max(sh.maxRows, sh.data.length); };
       this.insertRowsAfter = function (a, n) { sh.maxRows += n; };
       this.setFrozenRows = function () { };
@@ -113,7 +115,7 @@
 
     var tz = opsi.tz || 'Asia/Makassar';
     var g = {
-      SpreadsheetApp: { openById: function () { hitung.buka = (hitung.buka || 0) + 1; return SS; }, create: function () { return SS; } },
+      SpreadsheetApp: { flush: function () { }, openById: function () { hitung.buka = (hitung.buka || 0) + 1; return SS; }, create: function () { return SS; } },
       CacheService: { getScriptCache: function () { return {
         get: function (k) { if (cacheExp[k] && Date.now() > cacheExp[k]) { delete cache[k]; delete cacheExp[k]; } var e = cache[k]; return e === undefined ? null : e; },   /* TTL dihormati seperti GAS (bawaan 10 menit) */
         put: function (k, v, ttl) { if (String(v).length > 100000) throw new Error('Argument too large: value'); cache[k] = String(v); cacheExp[k] = Date.now() + (ttl || 600) * 1000; },

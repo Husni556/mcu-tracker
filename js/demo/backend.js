@@ -27,8 +27,9 @@ var SKEMA = {
       'LogamBerat', 'LabUrin', 'LabDarah', 'KeteranganRujukan', 'Status', 'Rekomendasi', 'TglEmailVerifikasi',
       'DokterPemverifikasi', 'BuktiVerifikasiURL', 'TglMCUBerikutnya',
       'FlagBMI', 'FlagGula', 'FlagSistolik', 'FlagDiastolik', 'FlagLDL', 'FlagTC', 'JmlFaktorRisiko',
-      'PernahFU', 'TglPenutupan', 'Sumber', 'Dihapus', 'DiinputOleh', 'DiinputPada', 'DiubahPada', 'KadarPb', 'KadarCr'],
-    teks: ['IDMCU', 'NoID', 'Visus']
+      'PernahFU', 'TglPenutupan', 'Sumber', 'Dihapus', 'DiinputOleh', 'DiinputPada', 'DiubahPada', 'KadarPb', 'KadarCr',
+      'DASS21', 'SkorDepresi', 'KatDepresi', 'SkorKecemasan', 'KatKecemasan', 'SkorStres', 'KatStres'],
+    teks: ['IDMCU', 'NoID', 'Visus', 'DASS21']
   },
   FollowUp: {
     key: 'IDFU',
@@ -76,7 +77,17 @@ var DAFTAR_STATUS = [STATUS.MENUNGGU, STATUS.FIT, STATUS.FU, STATUS.TU, STATUS.U
 var KOLOM_MEDIS = ['Visus', 'Merokok', 'BMI', 'GulaDarah', 'Sistolik', 'Diastolik', 'LDL', 'TotalKolesterol',
   'Audiometri', 'Spirometri', 'XRay', 'MantouxTest', 'LogamBerat', 'KadarPb', 'KadarCr', 'LabUrin', 'LabDarah', 'KeteranganRujukan',
   'Rekomendasi', 'TglEmailVerifikasi', 'DokterPemverifikasi', 'BuktiVerifikasiURL', 'FlagBMI', 'FlagGula',
-  'FlagSistolik', 'FlagDiastolik', 'FlagLDL', 'FlagTC', 'JmlFaktorRisiko', 'TipeMCU', 'TempatMCU', 'DiinputOleh'];
+  'FlagSistolik', 'FlagDiastolik', 'FlagLDL', 'FlagTC', 'JmlFaktorRisiko', 'TipeMCU', 'TempatMCU', 'DiinputOleh',
+  'DASS21', 'SkorDepresi', 'KatDepresi', 'SkorKecemasan', 'KatKecemasan', 'SkorStres', 'KatStres'];
+
+/* DASS-21 (Lovibond & Lovibond 1995): jumlah 7 butir tiap skala × 2. batas = nilai tertinggi Normal, Ringan, Sedang, Berat. */
+var DASS_SKALA = [
+  { k: 'Depresi', butir: [3, 5, 10, 13, 16, 17, 21], batas: [9, 13, 20, 27] },
+  { k: 'Kecemasan', butir: [2, 4, 7, 9, 15, 19, 20], batas: [7, 9, 14, 19] },
+  { k: 'Stres', butir: [1, 6, 8, 11, 12, 14, 18], batas: [14, 18, 25, 33] }
+];
+var DASS_TINGKAT = ['Normal', 'Ringan', 'Sedang', 'Berat', 'Sangat Berat'];
+var GOL_DARAH = ['A', 'B', 'AB', 'O', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
 var PARAMETER_MCU = [
   { k: 'Audiometri', label: 'Audiometri' }, { k: 'Spirometri', label: 'Spirometri' },
@@ -107,6 +118,8 @@ var MASTER_BAWAAN = {
   /* Logam berat (laporan PbCr): Pb darah ≤ 9 µg/dL, Kromium urin < 25 µg/L dianggap dalam batas normal */
   AmbangLogam: { KadarPb: 9, KadarCr: 25 },
   Ambang: { BMI: 25, GulaDarah: 110, Sistolik: 130, Diastolik: 80, LDL: 150, TotalKolesterol: 200 },
+  /* Tingkat risiko: jumlah faktor (0–5) mulai disebut Sedang / Tinggi. Di bawah batas Sedang = Rendah. */
+  TingkatRisiko: { Sedang: 2, Tinggi: 4 },
   Interval: { 'Pre-employment': 12, Renewal: 12, Khusus: 6 },
   Rentang: { BMI: '10-60', GulaDarah: '30-600', Sistolik: '60-250', Diastolik: '30-150', LDL: '20-400', TotalKolesterol: '50-600', KadarPb: '0-150', KadarCr: '0-300' }
 };
@@ -712,7 +725,7 @@ function daftarMcu_(R) {
  * Data induk
  * ------------------------------------------------------------------- */
 function masterData_() {
-  var rows = DB.all('Master'), m = { Departemen: [], Kategori: [], TipeMCU: [], Klinik: [], KategoriFU: [], Ambang: {}, AmbangLogam: {}, Interval: {}, Rentang: {} };
+  var rows = DB.all('Master'), m = { Departemen: [], Kategori: [], TipeMCU: [], Klinik: [], KategoriFU: [], Ambang: {}, AmbangLogam: {}, TingkatRisiko: {}, Interval: {}, Rentang: {} };
   rows.sort(function (a, b) { return (+a.Urutan || 0) - (+b.Urutan || 0); }).forEach(function (r) {
     if (!m[r.Jenis]) return;
     if (Array.isArray(m[r.Jenis])) m[r.Jenis].push(String(r.Kode));
@@ -743,6 +756,18 @@ function hitungRisiko_(m, ambang) {
   r.JmlFaktorRisiko = [ya(m.Merokok), ya(r.FlagBMI), ya(r.FlagGula), ya(r.FlagSistolik) || ya(r.FlagDiastolik), ya(r.FlagLDL) || ya(r.FlagTC)]
     .filter(Boolean).length;
   return r;
+}
+
+/* Berapa dari 5 kelompok faktor yang datanya terisi. 0 = belum bisa dinilai (jangan dianggap Rendah). */
+function risikoTerisi_(m) {
+  var ada = function () { return Array.prototype.some.call(arguments, function (k) { return m[k] !== '' && m[k] != null; }); };
+  return [ada('Merokok'), ada('FlagBMI'), ada('FlagGula'), ada('FlagSistolik', 'FlagDiastolik'), ada('FlagLDL', 'FlagTC')].filter(Boolean).length;
+}
+/* 'Rendah' | 'Sedang' | 'Tinggi' | '' (belum dinilai). batas = Master.TingkatRisiko */
+function tingkatRisiko_(m, batas) {
+  if (!risikoTerisi_(m)) return '';
+  var n = +m.JmlFaktorRisiko || 0;
+  return n >= batas.Tinggi ? 'Tinggi' : n >= batas.Sedang ? 'Sedang' : 'Rendah';
 }
 
 /* ---------------------------------------------------------------------
@@ -790,14 +815,14 @@ function karyawanList_(ctx, p) {
     var o = { NoID: String(k.NoID), Nama: k.Nama, Jabatan: k.Jabatan, Departemen: k.Departemen, Section: k.Section,
       Usia: usia_(k.TglLahir), StatusAktif: k.StatusAktif || 'Aktif', TglMCUTerakhir: m.TglMCU || '', Status: m.Status || '',
       TglMCUBerikutnya: m.TglMCUBerikutnya || '' };
-    if (admin) { o.JmlFaktorRisiko = m.JmlFaktorRisiko === '' || m.JmlFaktorRisiko == null ? '' : +m.JmlFaktorRisiko; o.IDMCU = m.IDMCU || ''; o.JenisKelamin = k.JenisKelamin; }
+    if (admin) { o.JmlFaktorRisiko = m.JmlFaktorRisiko === '' || m.JmlFaktorRisiko == null ? '' : +m.JmlFaktorRisiko; o.RisikoTerisi = risikoTerisi_(m); o.IDMCU = m.IDMCU || ''; o.JenisKelamin = k.JenisKelamin; o.GolDarah = k.GolDarah || ''; }
     return o;
   }).sort(function (a, b) { return String(a.Nama).localeCompare(String(b.Nama)); });
 }
 
 /* Semua karyawan (aktif & nonaktif, sudah atau belum MCU) + ringkasan MCU terakhir, untuk unduhan Excel. */
 function karyawanEkspor_(ctx, p) {
-  var idx = indeksMcuTerakhir_(), jml = {};
+  var idx = indeksMcuTerakhir_(), jml = {}, batas = masterData_().TingkatRisiko;
   mcuAktif_().forEach(function (m) { var n = String(m.NoID); jml[n] = (jml[n] || 0) + 1; });
   return DB.all('Karyawan').filter(function (k) { return k.NoID; }).map(function (k) {
     var n = String(k.NoID), m = idx[n] || {};
@@ -805,6 +830,7 @@ function karyawanEkspor_(ctx, p) {
     o.NoID = n; o.Usia = usia_(k.TglLahir); o.StatusAktif = k.StatusAktif || 'Aktif'; o.JumlahMCU = jml[n] || 0;
     o.TglMCU = m.TglMCU || ''; o.Kategori = m.Kategori || ''; o.Status = m.Status || ''; o.TglMCUBerikutnya = m.TglMCUBerikutnya || '';
     o.JmlFaktorRisiko = m.JmlFaktorRisiko === '' || m.JmlFaktorRisiko == null ? '' : +m.JmlFaktorRisiko;
+    o.TingkatRisiko = tingkatRisiko_(m, batas);
     return o;
   }).sort(function (a, b) { return String(a.Nama).localeCompare(String(b.Nama)); });
 }
@@ -903,7 +929,36 @@ function mcuGet_(ctx, p) {
   var k = DB.get('Karyawan', m.NoID) || {};
   var fu = DB.all('FollowUp').filter(function (f) { return f.IDMCU === m.IDMCU; }).sort(function (a, b) { return +a.Ke - +b.Ke; });
   var dok = DB.all('Dokumen').filter(function (d) { return d.RefID === m.IDMCU && d.Aktif !== 'Tidak'; });
-  return { mcu: m, karyawan: salinObj_(k, ['NoID', 'Nama', 'Jabatan', 'Departemen', 'Section', 'TglLahir', 'JenisKelamin']), followup: fu, dokumen: dok };
+  return { mcu: m, karyawan: salinObj_(k, ['NoID', 'Nama', 'Jabatan', 'Departemen', 'Section', 'TglLahir', 'JenisKelamin', 'GolDarah']), followup: fu, dokumen: dok };
+}
+
+/* DASS-21: teks 21 jawaban "1-0-2-…" → skor & kategori. Kosong = tidak diisi; harus lengkap 21 butir agar skornya sah. */
+function uraiDass_(v) {
+  var a = String(v == null ? '' : v).trim().split('-').map(function (x) { return x.trim(); });
+  if (!a.join('')) return { jawaban: '', galat: '' };
+  var sah = a.filter(function (x) { return /^[0-3]$/.test(x); }).length;
+  if (a.length !== 21 || sah !== 21) return { jawaban: '', galat: 'DASS21 belum lengkap: ' + Math.min(sah, 21) + ' dari 21 butir terisi. Lengkapi atau kosongkan semuanya.' };
+  return { jawaban: a.join('-'), galat: '', butir: a.map(Number) };
+}
+function kolomDass_(v) {
+  var u = uraiDass_(v), r = { DASS21: u.jawaban };
+  DASS_SKALA.forEach(function (s) {
+    r['Skor' + s.k] = ''; r['Kat' + s.k] = ''; if (!u.butir) return;
+    var n = 2 * s.butir.reduce(function (j, b) { return j + u.butir[b - 1]; }, 0), t = 0;
+    while (t < 4 && n > s.batas[t]) t++;
+    r['Skor' + s.k] = n; r['Kat' + s.k] = DASS_TINGKAT[t];
+  });
+  return r;
+}
+/* Kolom DASS21 ditambahkan sendiri ke tab MCU saat pertama dipakai (aditif), jadi setup tidak perlu dijalankan ulang. */
+function pastikanKolomDass_() {
+  if (muatTabel_('MCU').head.indexOf('KatStres') >= 0) return;
+  kunci_(function () {
+    var ss = ss_(), sh = ss.getSheetByName('MCU'), perlu = sh.getLastColumn() + 7, maks = sh.getMaxColumns();
+    if (perlu > maks) sh.insertColumnsAfter(maks, perlu - maks);
+    migrasiSkema_(ss); SpreadsheetApp.flush(); naikkanVersi_(['tab_MCU']);
+  });
+  _DB = {};
 }
 
 var KOLOM_INPUT_MCU = ['NoID', 'TglMCU', 'Kategori', 'TipeMCU', 'TempatMCU', 'Visus', 'Merokok', 'BMI', 'GulaDarah', 'Sistolik',
@@ -927,6 +982,8 @@ function validasiMcu_(d, master, opsi) {
     var r = String(master.Rentang[k] || '').split('-').map(Number);
     if (r.length === 2 && (n < r[0] || n > r[1])) peringatan.push(k + ' = ' + n + ' di luar rentang wajar ' + r[0] + '–' + r[1]);
   });
+  var gd = uraiDass_(d.DASS21).galat; if (gd) galat.DASS21 = gd;
+  if (d.GolDarah && GOL_DARAH.indexOf(d.GolDarah) < 0) galat.GolDarah = 'Golongan darah tidak dikenal';
   if (d.Status && d.Status !== STATUS.MENUNGGU && !opsi.impor) {
     if (!tgl_(d.TglEmailVerifikasi)) galat.TglEmailVerifikasi = 'Wajib diisi untuk status selain Menunggu Verifikasi';
     else if (d.TglEmailVerifikasi > hari) galat.TglEmailVerifikasi = 'Tidak boleh di masa depan';
@@ -941,6 +998,7 @@ function siapkanBaris_(d, master) {
   row.NoID = String(row.NoID);
   row.Merokok = /^ya/i.test(row.Merokok) ? 'Ya' : (row.Merokok ? 'Tidak' : '');
   var rk = hitungRisiko_(row, master.Ambang); Object.keys(rk).forEach(function (k) { row[k] = rk[k]; });
+  if (d.DASS21 !== undefined) { var ds = kolomDass_(d.DASS21); Object.keys(ds).forEach(function (k) { row[k] = ds[k]; }); }   // tidak dikirim (mis. impor Excel) → DASS21 lama dipertahankan
   row.TglMCUBerikutnya = tambahBulan_(row.TglMCU, +(master.Interval[row.Kategori] || 12));
   return row;
 }
@@ -955,6 +1013,8 @@ function mcuSimpan_(ctx, p) {
   var dup = mcuAktif_().filter(function (m) { return m.NoID === d.NoID && m.TglMCU === d.TglMCU && m.IDMCU !== d.IDMCU; });
   if (dup.length) v.peringatan.push('Karyawan ini sudah punya MCU pada tanggal yang sama (' + dup[0].IDMCU + ')');
   if (v.peringatan.length && !p.konfirmasi) throw galat_('KONFIRMASI', 'Mohon konfirmasi sebelum menyimpan.', { peringatan: v.peringatan });
+
+  if (d.DASS21) pastikanKolomDass_();
 
   /* Unggah bukti DI LUAR kunci (Drive lambat), lalu simpan baris di dalam kunci. */
   var buktiId = '';
@@ -974,6 +1034,13 @@ function mcuSimpan_(ctx, p) {
       id = nomorBaru_('MCU', String(row.TglMCU).slice(0, 4), 4);
       row.IDMCU = id; row.Sumber = 'Manual'; row.Dihapus = ''; row.DiinputOleh = ctx.user.email; row.DiinputPada = now;
       DB.insert('MCU', [row]);
+    }
+    /* Golongan darah milik data karyawan. Kosong = tidak diubah, supaya data lama tidak terhapus tanpa sengaja. */
+    var kr = d.GolDarah ? DB.get('Karyawan', row.NoID) : null;
+    if (kr && kr.GolDarah !== d.GolDarah) {
+      var golLama = kr.GolDarah || '';
+      DB.update('Karyawan', row.NoID, { GolDarah: d.GolDarah, DiubahPada: now });
+      catatLog_(ctx, 'ubah', 'Karyawan', row.NoID, { GolDarah: d.GolDarah, sebelumnya: golLama, lewat: id });
     }
     catatLog_(ctx, lama ? 'ubah' : 'tambah', 'MCU', id, { NoID: row.NoID, TglMCU: row.TglMCU, Status: row.Status, statusLama: statusLama });
     if ((row.Status === STATUS.TU || row.Status === STATUS.UNFIT) && statusLama !== row.Status) notifTidakFit_(row);
@@ -1151,6 +1218,14 @@ function dashData_(ctx, p) {
   });
   tindakan.sort(function (a, b) { return a.urut - b.urut; });
 
+  /* Karyawan aktif per jumlah faktor (MCU terakhir); tingkatnya dihitung di layar dari Master.TingkatRisiko.
+     sebagian = data faktornya belum lengkap, jadi tingkat sebenarnya bisa lebih tinggi. */
+  var risiko = { jml: [0, 0, 0, 0, 0, 0], sebagian: [0, 0, 0, 0, 0, 0], belum: 0 };
+  kar.forEach(function (k) {
+    var m = idx[String(k.NoID)], isi = m ? risikoTerisi_(m) : 0; if (!isi) { risiko.belum++; return; }
+    var j = Math.min(5, +m.JmlFaktorRisiko || 0); risiko.jml[j]++; if (isi < 5) risiko.sebagian[j]++;
+  });
+  dasar.risiko = risiko;
   dasar.mcuPeriode = mp.length;
   dasar.fitPeriode = mp.filter(function (m) { return m.Status === STATUS.FIT; }).length;
   dasar.bulanan = bulanan; dasar.sebaran = sebaran; dasar.abnormal = abnormal;
@@ -1213,6 +1288,12 @@ function lapKuartal_(ctx, p) {
   var n = mp.length, pct = function (x) { return n ? Math.round(x / n * 1000) / 10 : 0; };
 
   var sebaran = [0, 1, 2, 3, 4, 5].map(function (j) { var c = mp.filter(function (m) { return m.JmlFaktorRisiko !== '' && +m.JmlFaktorRisiko === j; }).length; return { j: j, n: c, pct: pct(c) }; });
+  /* Tingkat risiko: Rendah / Sedang / Tinggi (+ baris "Belum dinilai" bila ada MCU tanpa data faktor sama sekali) */
+  var bt = masterData_().TingkatRisiko, rt = function (a, b) { return a === b ? a + ' faktor' : a + '–' + b + ' faktor'; };
+  var tingkat = [['Rendah', rt(0, bt.Sedang - 1)], ['Sedang', rt(bt.Sedang, bt.Tinggi - 1)], ['Tinggi', rt(bt.Tinggi, 5)], ['', 'data faktor kosong']].map(function (t) {
+    var c = mp.filter(function (m) { return tingkatRisiko_(m, bt) === t[0]; }).length;
+    return { tingkat: t[0], label: (t[0] ? 'Risiko ' + t[0] : 'Belum dinilai') + ' (' + t[1] + ')', n: c, pct: pct(c) };
+  }).filter(function (t) { return t.tingkat || t.n; });
   var abnormal = FAKTOR_RISIKO.map(function (f) { var c = mp.filter(function (m) { return String(m[f.flag]).toLowerCase() === 'ya'; }).length; return { label: f.label, n: c, pct: pct(c) }; });
 
   var ind = DB.get('IndikatorKuartal', per) || {};
@@ -1241,7 +1322,7 @@ function lapKuartal_(ctx, p) {
       NamaPerusahaan: profil.NamaPerusahaan || '', NamaPJO: profil.NamaPJO || '', NoIzin: profil.NoIzin || '', JenisUsaha: profil.JenisUsaha || '',
       SubBidang: profil.SubBidang || '', Aktivitas: profil.Aktivitas || '', Kota: profil.Kota || ''
     },
-    jumlahKaryawan: kar.length, jumlahMcu: n, sebaran: sebaran, abnormal: abnormal, parameter: parameter,
+    jumlahKaryawan: kar.length, jumlahMcu: n, sebaran: sebaran, tingkat: tingkat, abnormal: abnormal, parameter: parameter,
     lingkungan: lingkungan, program: program, indikatorInput: input, layakOtomatis: layakOtomatis,
     indikator: hitungIndikator_(input),
     keteranganRujukan: mp.map(function (m) { return m.KeteranganRujukan; }).filter(String).slice(0, 30),
@@ -1411,7 +1492,7 @@ function dokKuartal_(ctx, p) {
     URL_VERIFIKASI: urlVerifikasi_(kode)
   });
   gantiTabel_(doc, 'TABEL_LINGKUNGAN', [['Faktor Risiko Lingkungan Kerja', 'Ada/Tidak', 'Keterangan']].concat(L.lingkungan.map(function (x) { return [x.Faktor, x.Ada, x.Keterangan]; })));
-  gantiTabel_(doc, 'TABEL_SEBARAN', [['Jumlah Faktor Risiko', 'Jumlah Karyawan', '%']].concat(L.sebaran.map(function (x) { return [x.j, x.n, x.pct + '%']; })), { tengah: true });
+  gantiTabel_(doc, 'TABEL_SEBARAN', [['Jumlah Faktor Risiko', 'Jumlah Karyawan', '%']].concat(L.sebaran.map(function (x) { return [x.j, x.n, x.pct + '%']; }), L.tingkat.map(function (x) { return [x.label, x.n, x.pct + '%']; })), { tengah: true });
   gantiTabel_(doc, 'TABEL_ABNORMAL', [['Abnormal Faktor Risiko Kesehatan', 'Jumlah Karyawan', '%']].concat(L.abnormal.map(function (x) { return [x.label, x.n, x.pct + '%']; })), { tengah: true });
   gantiTabel_(doc, 'TABEL_PARAMETER', [['Parameter MCU', 'Normal', 'Abnormal', 'Keterangan']].concat(L.parameter.map(function (x) { return [x.label, x.normal || '-', x.abnormal || '-', x.ket || '-']; })));
   gantiTabel_(doc, 'TABEL_INDIKATOR', [
@@ -1763,7 +1844,7 @@ function setLogo_(ctx, p) {
 
 /* Simpan satu jenis master sekaligus: daftar (Departemen, Klinik, ...) atau peta (Ambang, Interval, Rentang). */
 function setMaster_(ctx, p) {
-  var jenis = String(p.jenis || ''), izin = ['Departemen', 'Kategori', 'TipeMCU', 'Klinik', 'KategoriFU', 'Ambang', 'Interval', 'Rentang'];
+  var jenis = String(p.jenis || ''), izin = ['Departemen', 'Kategori', 'TipeMCU', 'Klinik', 'KategoriFU', 'Ambang', 'TingkatRisiko', 'Interval', 'Rentang'];
   wajib_(izin.indexOf(jenis) >= 0, 'Jenis master tidak dikenal.');
   var baris = [];
   if (Array.isArray(p.nilai)) p.nilai.map(function (s) { return teks_(s, 100); }).filter(String).forEach(function (s, i) { baris.push({ Kode: s, Nilai: '', Urutan: i + 1 }); });
@@ -1772,6 +1853,11 @@ function setMaster_(ctx, p) {
     wajib_(v !== null && v !== '', 'Nilai ' + k + ' tidak valid.');
     baris.push({ Kode: k, Nilai: v, Urutan: i + 1 });
   });
+  if (jenis === 'TingkatRisiko') {
+    var t = {}; baris.forEach(function (b) { t[b.Kode] = b.Nilai; });
+    var bulat = function (v) { return typeof v === 'number' && v % 1 === 0 && v >= 1 && v <= 5; };
+    wajib_(baris.length === 2 && bulat(t.Sedang) && bulat(t.Tinggi) && t.Sedang < t.Tinggi, 'Isi angka bulat 1–5, dan batas Tinggi harus lebih besar dari batas Sedang.');
+  }
   return kunci_(function () {
     var ada = {}; DB.all('Master').forEach(function (r) { if (r.Jenis === jenis) ada[r.Kode] = r; });
     var dipakai = {};
@@ -2347,6 +2433,8 @@ function uraiHasilMcu_(teks) {
     sepi = ada ? 0 : sepi + 1;
   });
 
+  var gol = golDarahOcr_(baris); if (gol) isi('GolDarah', gol.nilai, gol.asal);
+
   /* ECG: temuan abnormal yang umum → Keterangan rujukan (ECG tidak punya kolom sendiri) */
   var mEcg = baris.join('\n').match(/(right bundle branch block|left bundle branch block|incomplete (?:right|left) bundle branch block|\b[rl]bbb\b|sinus (?:tachycardia|bradycardia|arrhythmia|aritmia)|atrial fibrillation|\bav block\b|st (?:depression|elevation)|t (?:wave )?inversion|left ventricular hypertrophy|\blvh\b|old (?:myocardial )?infarct|iskemi[ak]?|ischemi[ac]?)/i);
   if (mEcg) {
@@ -2387,6 +2475,35 @@ function uraiHasilMcu_(teks) {
   if (kop) isi('TempatMCU', kop.replace(/^rumah sakit/i, 'RS').replace(/\s+(file\s*no|no\.?\s*file|no\.?\s*rm|tanggal|tgl|date)\b.*$/i, '').replace(/[\s:.,-]+$/, '').slice(0, 80), kop);
 
   return { nilai: nilai, sumber: sumber, jumlah: Object.keys(nilai).length, identitas: identitasOcr_(baris) };
+}
+
+/* Golongan darah: "Golongan Darah : O Rh +", "Blood Group: AB", "Gol. Darah / Rhesus : B / Positif".
+ * Cadangan untuk tabel yang dipecah OCR: huruf yang menempel dengan tanda plus ("O+") bila hanya ada satu macam di dokumen. */
+function golDarahOcr_(baris) {
+  var RE = /(golongan\s*darah|gol\.?\s*darah|goldar|blood\s*(?:group|type)|\babo\b)/i;
+  var tanda = function (s) { return /^[\s,\/(]*(?:rh(?:esus)?\b[\s.:()]*(?:factor|faktor)?[\s.:()]*)?(?:\+|pos)/i.test(s) ? '+' : /^[\s,\/(]*(?:rh(?:esus)?\b[\s.:()]*(?:factor|faktor)?[\s.:()]*)?(?:neg|[-–−](?=\s*(?:$|\)|\/)))/i.test(s) ? '-' : ''; };
+  var uraikan = function (s) {
+    s = String(s || '').replace(/^\s*(?:[&\/,+]|dan|and|\(?\s*abo\s*\)?|system|sistem|\(?\s*rh(?:esus)?\b\s*(?:factor|faktor)?\s*\)?|[\s:=.|])+/i, '');
+    var m = /^["'“(]*(AB|A|B|O|0)(?![a-z0-9])["'”]*/i.exec(s); if (!m) return null;
+    return { huruf: m[1].toUpperCase().replace('0', 'O'), rh: tanda(s.slice(m[0].length)) };
+  };
+  var ada = false;
+  for (var i = 0; i < baris.length; i++) {
+    var m = RE.exec(baris[i]); if (!m) continue; ada = true;
+    var sisa = baris[i].slice(m.index + m[0].length), u = uraikan(sisa), asal = baris[i];
+    if (!u && !/[a-z0-9]/i.test(sisa.replace(/rh(?:esus)?|abo|faktor|factor/gi, ''))) { u = uraikan(baris[i + 1]); asal += ' → ' + (baris[i + 1] || ''); }
+    if (!u) continue;
+    if (!u.rh) for (var j = Math.max(0, i - 2); j <= i + 3 && j < baris.length && !u.rh; j++) {
+      var r = /^\W*(?:rh\b|rhesus)\s*(?:factor|faktor)?[\s.:=|]*(.*)$/i.exec(baris[j]);
+      if (r) { u.rh = tanda(r[1] || baris[j + 1] || ''); if (u.rh) asal += ' · ' + baris[j]; }
+    }
+    return { nilai: u.huruf + u.rh, asal: asal };
+  }
+  if (!ada) return null;
+  var ketemu = {}, asalT = '';
+  baris.forEach(function (b) { var re = /(?:^|[\s|])(AB|A|B|O)\+(?=$|[\s|])/g, m; while ((m = re.exec(b))) { ketemu[m[1] + '+'] = 1; asalT = b; } });
+  var k = Object.keys(ketemu);
+  return k.length === 1 ? { nilai: k[0], asal: asalT } : null;
 }
 
 function hasilNormal_(s) {
