@@ -3,7 +3,7 @@
  * sesi, router instan, shell, komponen UI (toast, modal, lencana), tema, PWA. */
 'use strict';
 var CFG = window.CONFIG || {};
-var VERSI_APP = '1.0.11';
+var VERSI_APP = '1.0.12';
 
 /* ====================================================================
  * Utilitas
@@ -527,7 +527,7 @@ var Aplikasi = {
     if (!CFG.GAS_API_URL && !API.demo()) return Aplikasi.layarSetup();
     var demo = API.demo();
     $('#app').innerHTML = '<div class="login"><section class="kiri"><div>' + Logo.html() + '<h1>Kesehatan kerja, tercatat rapi.</h1><p>Riwayat Medical Check Up karyawan PT TRIWISNNA, status fit-to-work, pengingat jatuh tempo, dan Laporan Kuartal dalam satu tempat.</p>' +
-      '<ul><li>' + ikon('circle-check') + 'Status FIT / FU / Temporary UNFIT / UNFIT terpantau</li><li>' + ikon('calendar-clock') + 'Pengingat MCU 30 hari sebelum jatuh tempo</li><li>' + ikon('file-text') + 'Laporan Kepdirjen 185/2019 otomatis</li></ul></div>' +
+      '<ul><li>' + ikon('circle-check') + 'Status FIT / FU / Temporary UNFIT / UNFIT terpantau</li><li>' + ikon('calendar-clock') + 'Jadwal MCU mengikuti tanggal lahir</li><li>' + ikon('file-text') + 'Laporan Kepdirjen 185/2019 otomatis</li></ul></div>' +
       '<small style="opacity:.7">MCU Tracker v' + VERSI_APP + '</small></section>' +
       '<section class="kanan"><form id="fMasuk" novalidate><div><h1>Masuk</h1><p class="muted" style="margin-top:6px">' + (demo ? 'Mode demo: gunakan email contoh di bawah. Kode OTP tampil di layar.' : 'Gunakan email perusahaan @triwisnna.com. Kode 6 digit akan dikirim ke email Anda.') + '</p></div>' +
       (pesan ? '<div class="catatan err">' + ikon('circle-alert') + '<span>' + esc(pesan) + '</span></div>' : '') +

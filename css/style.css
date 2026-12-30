@@ -187,7 +187,7 @@ select.inp { appearance: none; padding-right: 34px; background-image: url("data:
 .unggah b { color: var(--ink); font-weight: 600; }
 .unggah .ikon { width: 28px; height: 28px; color: var(--teal-d); }
 .saklar { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 500; }
-.saklar input { appearance: none; width: 38px; height: 22px; border-radius: 99px; background: var(--line-2); position: relative; cursor: pointer; transition: background .15s; margin: 0; }
+.saklar input { appearance: none; width: 38px; height: 22px; border-radius: 99px; background: var(--line-2); position: relative; flex: none; cursor: pointer; transition: background .15s; margin: 0; }
 .saklar input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .15s; box-shadow: 0 1px 2px rgba(0,0,0,.2); }
 .saklar input:checked { background: var(--teal-d); } .saklar input:checked::after { left: 19px; }
 

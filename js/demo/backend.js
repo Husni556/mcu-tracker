@@ -121,6 +121,9 @@ var MASTER_BAWAAN = {
   /* Tingkat risiko: jumlah faktor (0–5) mulai disebut Sedang / Tinggi. Di bawah batas Sedang = Rendah. */
   TingkatRisiko: { Sedang: 2, Tinggi: 4 },
   Interval: { 'Pre-employment': 12, Renewal: 12, Khusus: 6 },
+  /* Jadwal MCU ikut tanggal lahir (bulan). JendelaMCU = MCU boleh dilakukan mulai sekian bulan sebelum tanggal lahir.
+     JarakMaks 12-17 = jatuh tempo tidak boleh lebih lama dari itu sejak MCU terakhir; 18 = murni ikut tanggal lahir. */
+  JatuhTempo: { JendelaMCU: 1, Pengingat1: 2, Pengingat2: 1, JarakMaks: 18 },
   Rentang: { BMI: '10-60', GulaDarah: '30-600', Sistolik: '60-250', Diastolik: '30-150', LDL: '20-400', TotalKolesterol: '50-600', KadarPb: '0-150', KadarCr: '0-300' }
 };
 
@@ -140,7 +143,8 @@ var PROFIL_BAWAAN = [
   ['SuratFitNama', '', 'Penanda tangan Surat Fit to Work'], ['SuratFitJabatan', 'Dokter Perusahaan', ''],
   ['APP_URL', '', 'Alamat frontend (GitHub Pages), untuk QR verifikasi & tautan email'],
   ['NotifEmailAktif', 'Ya', 'Kirim notifikasi email'],
-  ['NotifWAAktif', 'Tidak', 'Kirim notifikasi WhatsApp (perlu token Fonnte)']
+  ['NotifWAAktif', 'Tidak', 'Kirim notifikasi WhatsApp (perlu token Fonnte)'],
+  ['PengingatMCU', 'Tidak', 'Kirim pengingat jadwal MCU ke karyawan (WA), atasan & Admin HSE (email/WA)']
 ];
 
 /* Notifikasi: tanpa detail medis. */
@@ -149,6 +153,18 @@ var NOTIF_EVENTS = {
     label: 'Anggota tim Temporary UNFIT / UNFIT (ke atasan)',
     subjek: '[MCU Tracker] {nama} berstatus {status}',
     pesan: 'Yth. {penerima},\n\nAnggota tim Anda:\nNama: {nama}\nNoID: {noid}\nDepartemen: {departemen}\nStatus kelaikan kerja: *{status}*\nBatas tindak lanjut: {batas}\n\nMohon koordinasi dengan HSE. Detail medis hanya dapat diakses oleh Admin HSE.\n— {perusahaan}'
+  },
+  PENGINGAT_KARYAWAN: {
+    label: 'Pengingat jadwal MCU (ke karyawan)', subjek: '[MCU Tracker] Jadwal MCU Anda',
+    pesan: 'Yth. {penerima},\n\nMCU berkala Anda jatuh tempo pada *{tempo}*.\n{arahan}\n\nMohon hubungi HSE untuk penjadwalan.\n— {perusahaan}'
+  },
+  PENGINGAT_ATASAN: {
+    label: 'Pengingat jadwal MCU anggota tim (ke atasan)', subjek: '[MCU Tracker] Jadwal MCU {jumlah} anggota tim Anda',
+    pesan: 'Yth. {penerima},\n\nAnggota tim Anda yang perlu dijadwalkan MCU:\n{daftar}\n\nMohon atur jadwal kerjanya bersama HSE.\n— {perusahaan}'
+  },
+  PENGINGAT_ADMIN: {
+    label: 'Pengingat jadwal MCU (ke Admin HSE)', subjek: '[MCU Tracker] {jumlah} karyawan perlu dijadwalkan MCU',
+    pesan: 'Yth. {penerima},\n\nKaryawan yang masuk masa pengingat MCU:\n{daftar}\n— {perusahaan}'
   },
   RINGKASAN_MINGGUAN: {
     label: 'Ringkasan mingguan (ke Admin HSE)',
@@ -725,7 +741,7 @@ function daftarMcu_(R) {
  * Data induk
  * ------------------------------------------------------------------- */
 function masterData_() {
-  var rows = DB.all('Master'), m = { Departemen: [], Kategori: [], TipeMCU: [], Klinik: [], KategoriFU: [], Ambang: {}, AmbangLogam: {}, TingkatRisiko: {}, Interval: {}, Rentang: {} };
+  var rows = DB.all('Master'), m = { Departemen: [], Kategori: [], TipeMCU: [], Klinik: [], KategoriFU: [], Ambang: {}, AmbangLogam: {}, TingkatRisiko: {}, Interval: {}, JatuhTempo: {}, Rentang: {} };
   rows.sort(function (a, b) { return (+a.Urutan || 0) - (+b.Urutan || 0); }).forEach(function (r) {
     if (!m[r.Jenis]) return;
     if (Array.isArray(m[r.Jenis])) m[r.Jenis].push(String(r.Kode));
@@ -739,6 +755,54 @@ function masterData_() {
   m.Status = DAFTAR_STATUS; m.FaktorRisiko = FAKTOR_RISIKO; m.Parameter = PARAMETER_MCU; m.FaktorLingkungan = FAKTOR_LINGKUNGAN;
   return m;
 }
+
+/* ---------------------------------------------------------------------
+ * Jadwal MCU berikutnya: ikut tanggal lahir
+ * ------------------------------------------------------------------- */
+function aturanTempo_(master) {
+  var a = (master || masterData_()).JatuhTempo || {};
+  return { jendela: +a.JendelaMCU || 1, p1: +a.Pengingat1 || 2, p2: +a.Pengingat2 || 1, maks: +a.JarakMaks || 18 };
+}
+/* Jatuh tempo = tanggal lahir yang paling dekat dengan TglMCU + interval kategori. Jadi MCU 1-2 bulan sebelum
+   tanggal lahir dihitung untuk tahun itu, dan berikutnya tanggal lahir tahun depan.
+   Interval < 12 bulan (MCU Khusus) atau tanggal lahir kosong: TglMCU + interval. */
+function tempoMcu_(tglMcu, kategori, tglLahir, master) {
+  var n = +(master.Interval[kategori] || 12), dasar = tambahBulan_(tglMcu, n), lahir = tgl_(tglLahir);
+  if (!dasar || !lahir || n < 12) return dasar;
+  var th = +dasar.slice(0, 4), lahirStr = fmtTgl_(lahir), pilih = '', beda = 1e9;
+  [th - 1, th, th + 1].forEach(function (y) {
+    var u = tambahBulan_(lahirStr, (y - lahir.getFullYear()) * 12), b = Math.abs(selisihHari_(dasar, u));   // 29 Feb → 28 Feb di tahun biasa
+    if (b < beda) { beda = b; pilih = u; }
+  });
+  var maks = aturanTempo_(master).maks;
+  if (maks < 18) { var batas = tambahBulan_(tglMcu, n - 12 + maks); if (pilih > batas) pilih = batas; }
+  return pilih;
+}
+function mulaiMcu_(tempo, aturan) { return tambahBulan_(tempo, -aturan.jendela); }
+
+/* Samakan TglMCUBerikutnya semua MCU dengan aturan sekarang (hanya baris yang berbeda yang ditulis). Panggil DI DALAM kunci_. */
+function hitungUlangTempo_(noid) {
+  var master = masterData_(), n = 0;
+  mcuAktif_().forEach(function (m) {
+    if (noid && String(m.NoID) !== String(noid)) return;
+    var k = DB.get('Karyawan', m.NoID) || {}, t = tempoMcu_(m.TglMCU, m.Kategori, k.TglLahir, master);
+    if (t && t !== m.TglMCUBerikutnya) { DB.update('MCU', m.IDMCU, { TglMCUBerikutnya: t }); n++; }
+  });
+  return n;
+}
+/** Hitung ulang semua jatuh tempo. Berjalan sendiri setelah pembaruan 1.0.12 dan tiap pagi; boleh juga dijalankan dari editor. */
+function hitungUlangJatuhTempo() {
+  resetEksekusi_();
+  var n = kunci_(function () {
+    var j = hitungUlangTempo_();
+    if (j) catatLog_(null, 'hitung ulang jatuh tempo', 'MCU', '', { jumlah: j });
+    setProp_('TEMPO_DOB', '1');
+    return j;
+  });
+  Logger.log('✅ Jatuh tempo dihitung ulang: ' + n + ' data MCU berubah.');
+  return n;
+}
+
 function profilMap_() { var o = {}; DB.all('ProfilPerusahaan').forEach(function (r) { o[r.Kunci] = r.Nilai; }); return o; }
 
 /* ---------------------------------------------------------------------
@@ -873,14 +937,14 @@ function karyawanSimpan_(ctx, p) {
   return kunci_(function () {
     if (!noid) noid = noidSementaraBaru_();                       // karyawan baru belum punya NoID → nomor sementara
     else noid = noidTerdaftar_(noid);
-    var ada = DB.get('Karyawan', noid);
+    var ada = DB.get('Karyawan', noid), lahirLama = ada ? ada.TglLahir : '';
     if (p.baru && ada) throw galat_('VALIDATION', 'NoID ' + noid + ' sudah terdaftar atas nama ' + ada.Nama + '.', { NoID: 'Sudah terdaftar' });
     var row = {
       NoID: noid, Nama: teks_(d.Nama, 120), JenisKelamin: teks_(d.JenisKelamin, 20), TglLahir: tl, GolDarah: teks_(d.GolDarah, 5),
       Jabatan: teks_(d.Jabatan, 120), Departemen: teks_(d.Departemen, 80), Section: teks_(d.Section, 80), EmailAtasan: ea,
       NoWA: hp08_(d.NoWA), StatusAktif: d.StatusAktif === 'Nonaktif' ? 'Nonaktif' : 'Aktif', DiubahPada: sekarangStr_()
     };
-    if (ada) DB.update('Karyawan', noid, row);
+    if (ada) { DB.update('Karyawan', noid, row); if (lahirLama !== tl) hitungUlangTempo_(noid); }
     else { row.DibuatPada = sekarangStr_(); DB.insert('Karyawan', [row]); }
     catatLog_(ctx, ada ? 'ubah' : 'tambah', 'Karyawan', noid, { Nama: row.Nama, Departemen: row.Departemen });
     return row;
@@ -999,7 +1063,7 @@ function siapkanBaris_(d, master) {
   row.Merokok = /^ya/i.test(row.Merokok) ? 'Ya' : (row.Merokok ? 'Tidak' : '');
   var rk = hitungRisiko_(row, master.Ambang); Object.keys(rk).forEach(function (k) { row[k] = rk[k]; });
   if (d.DASS21 !== undefined) { var ds = kolomDass_(d.DASS21); Object.keys(ds).forEach(function (k) { row[k] = ds[k]; }); }   // tidak dikirim (mis. impor Excel) → DASS21 lama dipertahankan
-  row.TglMCUBerikutnya = tambahBulan_(row.TglMCU, +(master.Interval[row.Kategori] || 12));
+  row.TglMCUBerikutnya = tempoMcu_(row.TglMCU, row.Kategori, (DB.get('Karyawan', row.NoID) || {}).TglLahir, master);
   return row;
 }
 
@@ -1161,7 +1225,7 @@ function rentangPeriode_(jenis, nilai) {
 function dalamRentang_(s, r) { return s && s >= r.mulai && s <= r.akhir; }
 
 function dashData_(ctx, p) {
-  var u = ctx.user, admin = u.peran === PERAN.ADMIN, hari = hariIniStr_(), batas30 = tambahHari_(hari, 30);
+  var u = ctx.user, admin = u.peran === PERAN.ADMIN, hari = hariIniStr_(), aturan = aturanTempo_(), batasTempo = tambahBulan_(hari, aturan.p1);
   var r = rentangPeriode_(p.jenis || 'kuartal', p.nilai);
   var kar = semuaKaryawanAktif_().filter(function (k) { return dalamTim_(u, k) && (!p.dept || k.Departemen === p.dept); });
   var karIdx = {}; kar.forEach(function (k) { karIdx[String(k.NoID)] = k; });
@@ -1173,12 +1237,12 @@ function dashData_(ctx, p) {
     var m = idx[String(k.NoID)];
     if (!m || !m.TglMCUBerikutnya) return;
     var sisa = selisihHari_(hari, m.TglMCUBerikutnya);
-    var it = { NoID: String(k.NoID), Nama: k.Nama, Departemen: k.Departemen, TglMCUBerikutnya: m.TglMCUBerikutnya, hari: sisa, Status: m.Status };
-    if (m.TglMCUBerikutnya < hari) lewat.push(it); else if (m.TglMCUBerikutnya <= batas30) tempo.push(it);
+    var it = { NoID: String(k.NoID), Nama: k.Nama, Departemen: k.Departemen, TglMCUBerikutnya: m.TglMCUBerikutnya, hari: sisa, mulai: mulaiMcu_(m.TglMCUBerikutnya, aturan), Status: m.Status };
+    if (m.TglMCUBerikutnya < hari) lewat.push(it); else if (m.TglMCUBerikutnya <= batasTempo) tempo.push(it);
   });
   tempo.sort(function (a, b) { return a.hari - b.hari; }); lewat.sort(function (a, b) { return a.hari - b.hari; });
 
-  var dasar = { periode: r, totalAktif: kar.length, status: status, jatuhTempo: tempo.length, lewat: lewat.length, hariIni: hari };
+  var dasar = { periode: r, totalAktif: kar.length, status: status, jatuhTempo: tempo.length, lewat: lewat.length, bulanTempo: aturan.p1, hariIni: hari };
   if (!admin) {
     dasar.daftarTempo = lewat.concat(tempo).slice(0, 100);
     dasar.tim = kar.map(function (k) { var m = idx[String(k.NoID)] || {}; return { NoID: String(k.NoID), Nama: k.Nama, Departemen: k.Departemen, Status: m.Status || '', TglMCUBerikutnya: m.TglMCUBerikutnya || '' }; });
@@ -1205,7 +1269,7 @@ function dashData_(ctx, p) {
   /* Perlu tindakan */
   var tindakan = [];
   lewat.forEach(function (x) { tindakan.push({ jenis: 'lewat', NoID: x.NoID, Nama: x.Nama, Departemen: x.Departemen, teks: 'MCU sudah lewat ' + (-x.hari) + ' hari', urut: x.hari - 1000 }); });
-  tempo.forEach(function (x) { tindakan.push({ jenis: 'tempo', NoID: x.NoID, Nama: x.Nama, Departemen: x.Departemen, teks: 'MCU berkala jatuh tempo dalam ' + x.hari + ' hari', urut: x.hari }); });
+  tempo.forEach(function (x) { tindakan.push({ jenis: 'tempo', NoID: x.NoID, Nama: x.Nama, Departemen: x.Departemen, teks: 'MCU jatuh tempo ' + tglIndo_(x.TglMCUBerikutnya) + ' (' + x.hari + ' hari lagi), ' + (x.mulai <= hari ? 'sudah bisa MCU' : 'bisa MCU mulai ' + tglIndo_(x.mulai)), urut: x.mulai <= hari ? x.hari : 120 + x.hari }); });
   semua.forEach(function (m) {
     var k = karIdx[String(m.NoID)];
     if (m.Status === STATUS.MENUNGGU) {
@@ -1230,7 +1294,7 @@ function dashData_(ctx, p) {
   dasar.fitPeriode = mp.filter(function (m) { return m.Status === STATUS.FIT; }).length;
   dasar.bulanan = bulanan; dasar.sebaran = sebaran; dasar.abnormal = abnormal;
   dasar.fuKategori = Object.keys(fuKat).map(function (k) { return { label: k, n: fuKat[k] }; }).sort(function (a, b) { return b.n - a.n; });
-  dasar.tindakan = tindakan.slice(0, 60).map(function (t) { delete t.urut; return t; });
+  dasar.tindakan = tindakan.slice(0, p.penuh ? tindakan.length : 60).map(function (t) { delete t.urut; return t; });
   dasar.jmlTindakan = tindakan.length;
   return dasar;
 }
@@ -1704,7 +1768,7 @@ function imporSimpan_(ctx, p) {
   return kunci_(function () {
     var ada = indeksMcuNoIdTgl_(), lihat = {}, now = sekarangStr_(), r = { tambah: 0, perbarui: 0, lewati: 0, galat: 0, karyawanBaru: 0, followup: 0 };
     var fuAda = {}; DB.all('FollowUp').forEach(function (f) { fuAda[f.IDFU] = 1; });
-    var peta = petaSementara_();
+    var peta = petaSementara_(), lahirBaru = {};
     r.noidSementara = 0;
     rows.forEach(function (x) {
       x = Object.assign({}, x);
@@ -1716,7 +1780,7 @@ function imporSimpan_(ctx, p) {
       /* karyawan: buat bila belum ada; data lama hanya dilengkapi kolom yang masih kosong */
       var k = DB.get('Karyawan', o.kar.NoID);
       if (!k) { o.kar.StatusAktif = 'Aktif'; o.kar.DibuatPada = now; o.kar.DiubahPada = now; DB.insert('Karyawan', [o.kar]); r.karyawanBaru++; }
-      else { var patch = {}; Object.keys(o.kar).forEach(function (c) { if ((k[c] === '' || k[c] == null) && o.kar[c]) patch[c] = o.kar[c]; }); if (Object.keys(patch).length) DB.update('Karyawan', o.kar.NoID, patch); }
+      else { var patch = {}; Object.keys(o.kar).forEach(function (c) { if ((k[c] === '' || k[c] == null) && o.kar[c]) patch[c] = o.kar[c]; }); if (Object.keys(patch).length) DB.update('Karyawan', o.kar.NoID, patch); if (patch.TglLahir) lahirBaru[o.kar.NoID] = 1; }
       var row = siapkanBaris_(o.mcu, master), lama = ada[kunci], id;
       row.PernahFU = o.pernahFU ? 'Ya' : ''; row.TglPenutupan = o.tutup;
       if (lama) {
@@ -1733,6 +1797,7 @@ function imporSimpan_(ctx, p) {
         r.followup++;
       });
     });
+    if (Object.keys(lahirBaru).length) hitungUlangTempo_();     // tanggal lahir baru terisi → jadwal MCU lamanya ikut disesuaikan
     catatLog_(ctx, 'impor', 'MCU', 'bagian ' + (p.bagian || 1), r);
     return r;
   });
@@ -1844,7 +1909,7 @@ function setLogo_(ctx, p) {
 
 /* Simpan satu jenis master sekaligus: daftar (Departemen, Klinik, ...) atau peta (Ambang, Interval, Rentang). */
 function setMaster_(ctx, p) {
-  var jenis = String(p.jenis || ''), izin = ['Departemen', 'Kategori', 'TipeMCU', 'Klinik', 'KategoriFU', 'Ambang', 'TingkatRisiko', 'Interval', 'Rentang'];
+  var jenis = String(p.jenis || ''), izin = ['Departemen', 'Kategori', 'TipeMCU', 'Klinik', 'KategoriFU', 'Ambang', 'TingkatRisiko', 'Interval', 'JatuhTempo', 'Rentang'];
   wajib_(izin.indexOf(jenis) >= 0, 'Jenis master tidak dikenal.');
   var baris = [];
   if (Array.isArray(p.nilai)) p.nilai.map(function (s) { return teks_(s, 100); }).filter(String).forEach(function (s, i) { baris.push({ Kode: s, Nilai: '', Urutan: i + 1 }); });
@@ -1858,6 +1923,13 @@ function setMaster_(ctx, p) {
     var bulat = function (v) { return typeof v === 'number' && v % 1 === 0 && v >= 1 && v <= 5; };
     wajib_(baris.length === 2 && bulat(t.Sedang) && bulat(t.Tinggi) && t.Sedang < t.Tinggi, 'Isi angka bulat 1–5, dan batas Tinggi harus lebih besar dari batas Sedang.');
   }
+  if (jenis === 'JatuhTempo') {
+    var j = {}; baris.forEach(function (b) { j[b.Kode] = b.Nilai; });
+    var antara = function (v, a, b) { return typeof v === 'number' && v % 1 === 0 && v >= a && v <= b; };
+    wajib_(baris.length === 4 && antara(j.JendelaMCU, 1, 6), 'Jendela MCU: isi angka bulat 1–6 bulan.');
+    wajib_(antara(j.Pengingat1, 2, 6) && antara(j.Pengingat2, 1, 5) && j.Pengingat1 > j.Pengingat2, 'Pengingat pertama (2–6 bulan) harus lebih awal dari pengingat kedua (1–5 bulan).');
+    wajib_(antara(j.JarakMaks, 12, 18), 'Jarak paling lama antar-MCU: isi angka bulat 12–18 bulan.');
+  }
   return kunci_(function () {
     var ada = {}; DB.all('Master').forEach(function (r) { if (r.Jenis === jenis) ada[r.Kode] = r; });
     var dipakai = {};
@@ -1867,6 +1939,7 @@ function setMaster_(ctx, p) {
       else DB.insert('Master', [{ ID: id, Jenis: jenis, Kode: b.Kode, Nilai: b.Nilai, Urutan: b.Urutan }]);
     });
     Object.keys(ada).forEach(function (kode) { var id = jenis + '|' + kode; if (!dipakai[id]) DB.update('Master', id, { Jenis: 'Arsip-' + jenis }); });
+    if (jenis === 'JatuhTempo' || jenis === 'Interval') hitungUlangTempo_();
     catatLog_(ctx, 'ubah master', 'Master', jenis, { jumlah: baris.length });
     return masterData_();
   });
@@ -2026,28 +2099,68 @@ function notifUji_(ctx, p) {
 /* ---------------------------------------------------------------------
  * Pemicu waktu (dipasang oleh setupAppEnvironment)
  * ------------------------------------------------------------------- */
-/** Tiap 5 menit: kirim antrean + (opsional) panaskan cache. */
+/** Tiap 5 menit: kirim antrean + (opsional) panaskan cache. Sekali setelah pembaruan 1.0.12: hitung ulang jatuh tempo data lama. */
 function pemicuLimaMenit() {
   resetEksekusi_();
+  if (prop_('TEMPO_DOB') !== '1') { try { hitungUlangJatuhTempo(); } catch (e) { console.error('jatuh tempo: ' + e.message); } resetEksekusi_(); }
   try { prosesAntrianNotif({ maks: 40 }); } catch (e) { console.error('antrean: ' + e.message); }
   if (prop_('KEEP_WARM', 'on') !== 'off') { try { hangatkan_('tick'); } catch (e) { } }
 }
 
-/** Harian pukul ±06.00: hitung jatuh tempo; Senin kirim ringkasan mingguan ke Admin HSE. */
+/** Harian pukul ±06.00: hitung ulang jatuh tempo & antrekan pengingat MCU; Senin kirim ringkasan mingguan ke Admin HSE. */
 function pemicuHarian() {
   resetEksekusi_();
   var hari = new Date();
   if (prop_('KEEP_WARM', 'on') !== 'off') { try { hangatkan_('harian'); } catch (e) { } }
+  try { hitungUlangJatuhTempo(); resetEksekusi_(); antrePengingatMcu_(); } catch (e) { console.error('pengingat MCU: ' + e.message); }
+  resetEksekusi_();
   if (hari.getDay() !== 1 && !prop_('RINGKASAN_SETIAP_HARI')) return;
   kirimRingkasanMingguan();
   resetEksekusi_();
   prosesAntrianNotif({ paksa: true, maks: 40 });
 }
 
+/* Pengingat jadwal MCU: tahap 1 (bawaan 2 bulan) dan tahap 2 (1 bulan) sebelum jatuh tempo, ke karyawan (WA), atasan, dan Admin HSE
+ * (email/WA, satu pesan berisi semua nama). Berhenti sendiri setelah MCU baru diinput karena jatuh temponya pindah ke tahun depan.
+ * Tiap tahap hanya sekali: kunci NoID|jatuhTempo|tahap dicatat di kolom RefID antrean. Bila mati, tidak ada yang dikirim. */
+function pengingatAktif_() { return String(profilMap_().PengingatMCU || 'Tidak') === 'Ya'; }
+function antrePengingatMcu_() {
+  if (!pengingatAktif_()) return 0;
+  return kunci_(function () {
+    var a = aturanTempo_(), hari = hariIniStr_(), idx = indeksMcuTerakhir_(), sudah = {}, tim = {}, semua = [], n = 0;
+    DB.all('AntrianNotif').forEach(function (r) {
+      if (/^PENGINGAT_/.test(r.Event)) String(r.RefID).split(',').forEach(function (k) { sudah[r.Event + k] = 1; });
+    });
+    semuaKaryawanAktif_().forEach(function (k) {
+      var m = idx[String(k.NoID)], t = m && m.TglMCUBerikutnya;
+      if (!t || t < hari) return;                                     // sudah lewat → tampil di dashboard & ringkasan Admin HSE
+      var tahap = hari >= tambahBulan_(t, -a.p2) ? 2 : hari >= tambahBulan_(t, -a.p1) ? 1 : 0;
+      if (!tahap) return;
+      var kunci = k.NoID + '|' + t + '|' + tahap, mulai = mulaiMcu_(t, a), bisa = mulai <= hari;
+      var arahan = bisa ? 'Anda sudah bisa melaksanakan MCU sekarang.' : 'MCU dapat dilaksanakan mulai ' + tglIndo_(mulai) + '.';
+      if (k.NoWA && !sudah['PENGINGAT_KARYAWAN' + kunci]) n += antreNotif_('PENGINGAT_KARYAWAN', [{ nama: k.Nama, hp: k.NoWA }], { tempo: tglIndo_(t), arahan: arahan }, kunci);
+      var em = emailNorm_(k.EmailAtasan), it = { kunci: kunci, t: t,
+        teks: '• ' + k.Nama + ' (' + k.NoID + '): jatuh tempo ' + tglIndo_(t) + ', ' + (bisa ? 'sudah bisa MCU' : 'bisa MCU mulai ' + tglIndo_(mulai)) };
+      if (em && !sudah['PENGINGAT_ATASAN' + kunci]) (tim[em] = tim[em] || []).push(it);
+      if (!sudah['PENGINGAT_ADMIN' + kunci]) semua.push(it);
+    });
+    var kirim = function (event, penerima, x) {
+      x.sort(function (p, q) { return p.t < q.t ? -1 : 1; });
+      n += antreNotif_(event, penerima, { jumlah: x.length, daftar: x.map(function (i) { return i.teks; }).join('\n') }, x.map(function (i) { return i.kunci; }).join(','));
+    };
+    Object.keys(tim).forEach(function (em) {
+      var u = DB.get('Pengguna', em) || {};
+      kirim('PENGINGAT_ATASAN', [{ nama: u.Nama || 'Atasan', email: em, hp: u.NoWA }], tim[em]);
+    });
+    if (semua.length) kirim('PENGINGAT_ADMIN', DB.all('Pengguna').filter(function (u) { return u.Peran === PERAN.ADMIN && u.Aktif !== 'Tidak'; }).map(function (u) { return { nama: u.Nama, email: u.Email, hp: u.NoWA }; }), semua);
+    return n;
+  });
+}
+
 function kirimRingkasanMingguan() {
   resetEksekusiBila_();
   var adminCtx = { user: { email: 'sistem', peran: PERAN.ADMIN, dept: [] } };
-  var d = dashData_(adminCtx, { jenis: 'kuartal' });
+  var d = dashData_(adminCtx, { jenis: 'kuartal', penuh: true });
   var t = d.tindakan, baris = function (jenis, judul) {
     var x = t.filter(function (i) { return jenis.indexOf(i.jenis) >= 0; });
     return '\n' + judul + ' (' + x.length + ')\n' + (x.length ? x.slice(0, 40).map(function (i) { return '• ' + i.Nama + ' (' + i.NoID + ', ' + (i.Departemen || '-') + ') — ' + i.teks; }).join('\n') : '• Tidak ada');
@@ -2055,7 +2168,7 @@ function kirimRingkasanMingguan() {
   var app = String(profilMap_().APP_URL || '');
   var isi = 'Ringkasan MCU Tracker per ' + tglIndo_(hariIniStr_()) + '\n' +
     'Karyawan aktif: ' + d.totalAktif + ' · FIT ' + d.status.FIT + ' · FU ' + d.status.FU + ' · Temporary UNFIT ' + d.status.TU + ' · UNFIT ' + d.status.UNFIT + ' · Menunggu ' + d.status.MENUNGGU + '\n' +
-    baris(['lewat'], 'MCU sudah lewat jatuh tempo') + '\n' + baris(['tempo'], 'MCU jatuh tempo 30 hari ke depan') + '\n' +
+    baris(['lewat'], 'MCU sudah lewat jatuh tempo') + '\n' + baris(['tempo'], 'MCU jatuh tempo ' + d.bulanTempo + ' bulan ke depan') + '\n' +
     baris(['menunggu'], 'Menunggu verifikasi dokter') + '\n' + baris(['fu', 'tu'], 'Follow-up tertunda') + '\n\n' + (app ? 'Buka aplikasi: ' + app : '');
   var admin = DB.all('Pengguna').filter(function (u) { return u.Peran === PERAN.ADMIN && u.Aktif !== 'Tidak'; });
   return kunci_(function () {
