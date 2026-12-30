@@ -55,7 +55,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* ---------- shell */
 .shell { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); min-height: 100vh; }
-.side { position: sticky; top: 0; height: 100vh; background: var(--card); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 20px 14px; gap: 4px; }
+.side { position: sticky; top: 0; height: 100vh; overflow-y: auto; background: var(--card); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 20px 14px; gap: 4px; }
 .brand { display: flex; gap: 10px; align-items: center; padding: 4px 8px 18px; }
 .brand .logo { width: 40px; height: 40px; border-radius: 10px; background: var(--teal-bg); color: var(--teal-d); display: grid; place-items: center; }
 .brand .logo { flex: none; }
@@ -75,6 +75,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .side-bawah .me { display: flex; gap: 12px; align-items: center; padding: 10px 12px; color: var(--ink-2); }
 .side-bawah .me b { display: block; color: var(--ink); font-weight: 600; font-size: 13.5px; line-height: 18px; }
 .side-bawah .me small { font-size: 12px; }
+.tanda-app { display: grid; gap: 1px; padding: 10px 12px 0; font-size: 12px; line-height: 17px; color: var(--ink-2); }
+.tanda-app b { font-weight: 600; } .tanda-app i { font-style: normal; white-space: nowrap; } .tanda-app small { font-size: 12px; }
+.side-bawah .tanda-app { margin-top: 6px; border-top: 1px solid var(--line); }
+.modal .tanda-app { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); text-align: center; }
+.login .tanda-app { padding: 20px 0 0; color: rgba(255,255,255,.82); }
 .utama { min-width: 0; display: flex; flex-direction: column; }
 #isi { padding: 28px 32px 48px; min-width: 0; flex: 1; }
 .badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; background: var(--unfit-bg); color: var(--unfit); font-size: 11.5px; font-weight: 700; display: inline-grid; place-items: center; }
@@ -364,12 +369,13 @@ td .risiko + .kecil { display: block; margin-top: 4px; }
 @media (max-width: 1023px) {
   :root { --side: 76px; }
   .side { padding: 16px 10px; }
-  .side .brand div, .nav a span, .side-bawah span, .side-bawah .me div { display: none; }
-  .nav a, .side-bawah button { justify-content: center; padding: 12px; }
+  .side .brand div, .side .nav a span, .side-bawah span, .side-bawah .me div { display: none; }
+  .side .nav a, .side-bawah button { justify-content: center; padding: 12px; }
   .nav a.aktif::before { left: -10px; }
   .nav .badge { position: absolute; top: 2px; right: 2px; margin: 0; min-width: 18px; height: 18px; font-size: 10.5px; }
   .brand .logo.ada { max-width: 52px; } .brand .logo.ada img { max-width: 48px; }
   .brand { justify-content: center; padding: 4px 0 16px; }
+  .side .tanda-app { padding: 8px 0 0; text-align: center; line-height: 14px; } .side .tanda-app b { font-size: 0; } .side .tanda-app i, .side .tanda-app small { font-size: 10.5px; }
   .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #isi { padding: 22px 20px 40px; }

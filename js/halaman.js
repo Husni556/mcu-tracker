@@ -457,7 +457,8 @@ Router.daftar('input', {
           oh.hidden = false;
           oh.innerHTML = '<div class="catatan ' + (n ? 'info' : 'warn') + '" style="margin-bottom:12px">' + ikon(n ? 'scan-text' : 'triangle-alert') + '<span>' +
             (n ? '<b>' + n + ' nilai terisi dari scan</b> (ditandai kuning). Periksa sekali lagi dengan berkas aslinya sebelum menyimpan.' : r.dass ? 'Jawaban DASS21 terbaca dari berkas ini. Lihat bagian DASS21 di bawah.' : 'Tidak ada nilai baru yang bisa dibaca dari berkas ini. Pastikan scan tegak, jelas, dan tidak buram.') + infoK +
-            (n && r.dass ? '<br>' + ikon('circle-check') + ' Formulir DASS21 juga terbaca' + (r.dass.halaman ? ' di halaman ' + r.dass.halaman : '') + '. Periksa di bagian DASS21 di bawah.' : r.tanpaDass ? '<br>Formulir DASS21 tidak ditemukan di berkas ini. Bila seharusnya ada, isi lewat bagian DASS21 di bawah.' : '') +
+            (n && r.dass ? '<br>' + ikon('circle-check') + ' Formulir DASS21 juga terbaca' + (r.dass.halaman ? ' di halaman ' + r.dass.halaman : '') + '. Periksa di bagian DASS21 di bawah.' : r.tanpaDass ? '<br>Jawaban formulir DASS21 tidak terbaca dari berkas ini. Bila formulirnya ada, isi lewat bagian DASS21 di bawah.' + (r.dassKlinik ? ' Skor yang ditulis klinik: ' + DASS.SKALA.filter(function (s) { return r.dassKlinik[s.k] != null; }).map(function (s) { return s.label + ' ' + esc(r.dassKlinik[s.k]); }).join(', ') + '.' : '') : '') +
+            ((r.perhatian || []).length ? '<br>' + ikon('triangle-alert') + ' Ditandai lab di luar rujukan: <b>' + r.perhatian.map(esc).join(', ') + '</b>. Pertimbangkan saat mengisi Lab darah.' : '') +
             (r.teks ? '<details style="margin-top:6px"><summary>Lihat teks hasil baca</summary><pre class="ocr-teks"></pre></details>' : '') + '</span></div>';
           var pre = $('.ocr-teks', oh); if (pre) pre.textContent = r.teks;
           Toast.tampil(n || r.dass ? (n ? n + ' nilai' : 'DASS21') + ' terisi · periksa sebelum simpan' : 'Tidak ada nilai yang terbaca', !n && !r.dass);
@@ -477,7 +478,7 @@ Router.daftar('input', {
         var dass = DASS.baca(file).catch(function () { return null; });
         /* PDF di atas 5 MB dikecilkan dulu di peramban (batas kirim ke server) */
         var siap = file.type === 'application/pdf' && file.size > 5000000 ? dass.then(function () { return DASS.kecilkanPdf(file, 5000000); }) : Promise.resolve(file);
-        sibuk(bs, siap.then(bacaBerkas).then(function (b) { return T('ocr.baca', { berkas: b }); }).then(function (r) {
+        sibuk(bs, siap.then(bacaBerkas).then(function (b) { return T('ocr.baca', { berkas: b }, { batasMs: 240000 /* berkas 30 halaman butuh lebih lama */ }); }).then(function (r) {
           return dass.then(function (d) { if (d && !d.kosong) r.dass = { jawaban: d.jawaban, ragu: d.ragu, halaman: d.halaman, klinik: r.dassKlinik }; else r.tanpaDass = true; return isiDariScan(r); });
         }, function (e) { Toast.galat(e); return dass.then(function (d) { if (d && !d.kosong) return isiDass(d); }); }));
       };

@@ -3,7 +3,14 @@
  * sesi, router instan, shell, komponen UI (toast, modal, lencana), tema, PWA. */
 'use strict';
 var CFG = window.CONFIG || {};
-var VERSI_APP = '1.0.12';
+var VERSI_APP = '1.0.14';
+var HAK_CIPTA = '© 2026 Husni Syahuri';
+/* Tanda aplikasi (menu samping, Menu lainnya, halaman masuk). Versi server hanya tampil untuk Admin bila berbeda dari versi aplikasi. */
+function tandaApp() { return '<div class="tanda-app"><b>MCU Tracker <i>v' + VERSI_APP + '</i></b><small data-versi-server hidden></small><small>' + HAK_CIPTA + '</small></div>'; }
+function tandaiVersiServer() {
+  var v = API.versiServer, beda = !!v && v !== VERSI_APP && Sesi.admin();
+  $$('[data-versi-server]').forEach(function (e) { e.hidden = !beda; e.textContent = beda ? 'Server v' + v : ''; });
+}
 
 /* ====================================================================
  * Utilitas
@@ -72,7 +79,7 @@ var Muat = { n: 0, el: null,
 };
 
 var API = {
-  token: '', putus: false, lastMs: 0,
+  token: '', putus: false, lastMs: 0, versiServer: '',
   demo: function () { return !CFG.GAS_API_URL || /[?&]demo=1/.test(location.search) || sessionStorage.getItem('mcu_demo') === '1'; },
   panggil: function (action, payload, o) {
     o = o || {};
@@ -83,6 +90,7 @@ var API = {
       if (!o.diam) Muat.selesai();
       if (res.tokenBaru) { self.token = res.tokenBaru; Sesi.simpanToken(res.tokenBaru); }
       if (res.ms != null) self.lastMs = res.ms;
+      if (res.v && res.v !== self.versiServer) { self.versiServer = res.v; tandaiVersiServer(); }
       if (res.nq > 0) kurasNotif();
       if (!res.ok) {
         var er = res.error || {};
@@ -425,19 +433,20 @@ var Shell = {
       '<div class="side-bawah"><button type="button" data-ganti-tema>' + ikon('moon') + '<span>Mode Gelap</span></button>' +
       '<button type="button" id="btnInstal" hidden>' + ikon('smartphone') + '<span>Pasang di HP/PC</span></button>' +
       '<div class="me">' + ikon('circle-user', 'b') + '<div><b>' + esc(b.me.nama || b.me.email) + '</b><small>' + esc(b.me.peran === 'Admin' ? 'Admin HSE' : 'Atasan') + '</small></div></div>' +
-      '<button type="button" data-keluar>' + ikon('log-out') + '<span>Keluar</span></button></div></aside>' +
+      '<button type="button" data-keluar>' + ikon('log-out') + '<span>Keluar</span></button>' + tandaApp() + '</div></aside>' +
       '<div class="utama"><main id="isi" tabindex="-1"></main></div></div>' +
       '<nav class="bawah" aria-label="Menu">' + bawah + '</nav>';
     $('#btnLainnya').onclick = Shell.lainnya;
     var kd = $('#keluarDemo'); if (kd) kd.onclick = function () { sessionStorage.removeItem('mcu_demo'); Sesi.hapus(); location.href = location.pathname; };
-    Tema.tombol(); PWA.tombol();
+    Tema.tombol(); PWA.tombol(); tandaiVersiServer();
   },
   badge: function (id) { var b = (Sesi.boot.badge || {}); var n = id === 'followup' ? b.followup : 0; return n ? '<span class="badge num">' + n + '</span>' : ''; },
   tandaiMenu: function (id) { $$('[data-menu]').forEach(function (a) { a.classList.toggle('aktif', a.getAttribute('data-menu') === id); if (a.getAttribute('data-menu') === id) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }); var l = $('#btnLainnya'); if (l) l.classList.toggle('aktif', ['laporan', 'impor', 'pengaturan'].indexOf(id) >= 0); },
   lainnya: function () {
     var menu = Sesi.boot.menu.filter(function (id) { return ['laporan', 'impor', 'pengaturan'].indexOf(id) >= 0; });
     var m = Modal.buka({ judul: 'Menu lainnya', kaki: false, tanpaFokus: true, isi: '<nav class="nav lainnya-dlg">' + menu.map(function (id) { return '<a href="#/' + id + '">' + ikon(MENU[id].ik) + '<span>' + MENU[id].label + '</span></a>'; }).join('') +
-      '<a href="#" data-ganti-tema>' + ikon('moon') + '<span>Mode Gelap / Terang</span></a><a href="#" data-instal hidden>' + ikon('smartphone') + '<span>Pasang aplikasi di HP</span></a><a href="#" data-keluar>' + ikon('log-out') + '<span>Keluar (' + esc(Sesi.boot.me.email) + ')</span></a></nav>' });
+      '<a href="#" data-ganti-tema>' + ikon('moon') + '<span>Mode Gelap / Terang</span></a><a href="#" data-instal hidden>' + ikon('smartphone') + '<span>Pasang aplikasi di HP</span></a><a href="#" data-keluar>' + ikon('log-out') + '<span>Keluar (' + esc(Sesi.boot.me.email) + ')</span></a></nav>' + tandaApp() });
+    tandaiVersiServer();
     if (PWA.prompt) $('[data-instal]', m.el).hidden = false;
     m.el.addEventListener('click', function (e) { if (e.target.closest('a')) { if (e.target.closest('[data-ganti-tema],[data-keluar],[data-instal]')) e.preventDefault(); if (e.target.closest('[data-instal]')) PWA.pasang(); m.tutup(); } });
   }
@@ -528,7 +537,7 @@ var Aplikasi = {
     var demo = API.demo();
     $('#app').innerHTML = '<div class="login"><section class="kiri"><div>' + Logo.html() + '<h1>Kesehatan kerja, tercatat rapi.</h1><p>Riwayat Medical Check Up karyawan PT TRIWISNNA, status fit-to-work, pengingat jatuh tempo, dan Laporan Kuartal dalam satu tempat.</p>' +
       '<ul><li>' + ikon('circle-check') + 'Status FIT / FU / Temporary UNFIT / UNFIT terpantau</li><li>' + ikon('calendar-clock') + 'Jadwal MCU mengikuti tanggal lahir</li><li>' + ikon('file-text') + 'Laporan Kepdirjen 185/2019 otomatis</li></ul></div>' +
-      '<small style="opacity:.7">MCU Tracker v' + VERSI_APP + '</small></section>' +
+      tandaApp() + '</section>' +
       '<section class="kanan"><form id="fMasuk" novalidate><div><h1>Masuk</h1><p class="muted" style="margin-top:6px">' + (demo ? 'Mode demo: gunakan email contoh di bawah. Kode OTP tampil di layar.' : 'Gunakan email perusahaan @triwisnna.com. Kode 6 digit akan dikirim ke email Anda.') + '</p></div>' +
       (pesan ? '<div class="catatan err">' + ikon('circle-alert') + '<span>' + esc(pesan) + '</span></div>' : '') +
       '<div id="langkahEmail" class="f"><label for="inEmail">Email perusahaan</label><input class="inp" id="inEmail" name="email" type="email" autocomplete="email" inputmode="email" placeholder="nama@triwisnna.com" value="' + esc((Sesi.me && Sesi.me.email) || localStorage.getItem('mcu_email') || (demo ? 'husni@triwisnna.com' : '')) + '"></div>' +

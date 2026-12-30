@@ -10,7 +10,7 @@ window.MCUBackend = function (g) {
  * ===================================================================== */
 
 var APP_NAME = 'MCU Tracker';
-var APP_VERSION = '1.0.0';
+var APP_VERSION = '1.0.14';
 
 /* Skema spreadsheet. key = kolom kunci unik (dipakai DB.get / DB.update). */
 var SKEMA = {
@@ -2456,14 +2456,16 @@ var BULAN_OCR_ = { jan: 1, januari: 1, january: 1, feb: 2, februari: 2, february
   nov: 11, november: 11, des: 12, desember: 12, dec: 12, december: 12 };
 
 function uraiHasilMcu_(teks) {
-  var baris = String(teks || '').replace(/\r/g, '').split('\n').map(function (s) { return s.replace(/\s+/g, ' ').trim(); }).filter(String);
+  /* ejaan yang berbeda antar klinik disamakan dulu; judul berkode lab ("LK11.3 Colesterol Total") dibuang karena mengulang nama di baris bawahnya */
+  var baris = String(teks || '').replace(/\r/g, '').replace(/«/g, '<').replace(/»/g, '>').replace(/\bcolesterol/gi, 'Cholesterol').replace(/\bgl[ou][kc]osa\b/gi, 'Glukosa')
+    .split('\n').map(function (s) { return s.replace(/\s+/g, ' ').trim(); }).filter(function (s) { return s && !/^L[A-Z][\dO]{2}[.,]\d\b/.test(s); });
   var nilai = {}, sumber = {};
   var angka = function (s) { var m = String(s).match(/(\d{1,3}(?:[.,]\d{1,2})?)/); return m ? +m[1].replace(',', '.') : null; };
   var prio = {};
   var grupMcu = '', m0;
   var isi = function (k, v, asal, pr) { pr = pr || 1; if (v === null || v === undefined || v === '' || (nilai[k] !== undefined && prio[k] >= pr)) return; nilai[k] = v; sumber[k] = asal; prio[k] = pr; };
   /* buang rentang rujukan agar "(<200)", "(76-110)", "70 - 140" tidak terbaca sebagai hasil */
-  var tanpaRujukan = function (s) { return String(s).replace(/\([^)]*\)/g, ' ').replace(/[<>≤≥]\s*=?\s*\d+(?:[.,]\d+)?/g, ' ').replace(/\b\d+(?:[.,]\d+)?\s*[-–]\s*\d+(?:[.,]\d+)?\b/g, ' '); };
+  var tanpaRujukan = function (s) { return String(s).replace(/^\s*\d{1,3}\.(?=\s+\D|\s*$)/, ' ').replace(/\([^)]*\)/g, ' ').replace(/[<>≤≥]\s*=?\s*\d+(?:[.,]\d+)?/g, ' ').replace(/\b\d+(?:[.,]\d+)?\s*[-–]\s*\d+(?:[.,]\d+)?\b/g, ' '); };
   /* teks sesudah label pada baris itu, atau baris berikutnya bila kosong (tabel hasil OCR sering pecah per baris) */
   /* teks: true → isi teks apa pun pada baris yang sama dipakai (mis. "Spirometri : Restriksi ringan") */
   var sisaBaris = function (i, re) { var m = new RegExp(re.source, 'i').exec(baris[i]); return (m ? baris[i].slice(m.index + m[0].length) : baris[i]).replace(/^[\s:=\-–.|}\]]+/, '').trim(); };
@@ -2475,6 +2477,9 @@ function uraiHasilMcu_(teks) {
     var v = dalamRentang(angka(tanpaRujukan(sisaBaris(i, re))), a, b);
     if (v !== null) return isi(k, v, asal, 2);
     if (kepalaTabel(i)) return;
+    /* beberapa nama pemeriksaan berurutan tanpa angka = tabel dipecah per kolom: angka di bawahnya milik nama yang pertama, bukan yang ini */
+    var atas = String(baris[i - 1] || '').replace(/\([^)]*\)/g, ' ');
+    if (!/\d/.test(atas) && /cholest|kolest|\b[hl]dl\b|gluko|gluco|gula|asam urat|uric|trigli|\bure(a|um)\b|creatin|kreatin|sgot|sgpt|gamma|bilirubin|protein|\balp\b/i.test(atas)) return;
     isi(k, dalamRentang(angka(tanpaRujukan(baris[i + 1] || '')), a, b), asal + ' → ' + (baris[i + 1] || ''), 1);
   };
   var dalamRentang = function (v, a, b) { return v !== null && v >= a && v <= b ? v : null; };
@@ -2494,9 +2499,10 @@ function uraiHasilMcu_(teks) {
     if (/(kolesterol total|total kolesterol|cholesterol total|total cholesterol|^kolesterol\b|^cholesterol\b)/.test(t) && !/\b(ldl|hdl)\b/.test(t))
       isiAngka('TotalKolesterol', i, /(kolesterol total|total kolesterol|cholesterol total|total cholesterol|kolesterol|cholesterol)/i, 50, 600, b);
     if (/(visus|ketajaman penglihatan|visual acuity)/.test(t)) {
-      var vs = sesudah(i, /(visus|ketajaman penglihatan|visual acuity)/i).match(/(v?o[ds]\s*)?\d{1,2}\s*\/\s*\d{1,3}(?:[.,]\d)?(\s*v?o[ds]\b)?(\s*[,;\/]?\s*(v?o[ds]\s*)?\d{1,2}\s*\/\s*\d{1,3}(?:[.,]\d)?(\s*v?o[ds]\b)?)?/i);
-      if (vs) isi('Visus', vs[0].replace(/\s+/g, ' '), b);
+      var vs = sesudah(i, /(visus|ketajaman penglihatan|visual acuity)/i).replace(/\|/g, ' ').match(/(v?o[ds]\s*)?\d{1,2}\s*\/\s*\d{1,3}(?:[.,]\d)?(\s*v?o[ds]\b)?(\s*[,;\/]?\s*(v?o[ds]\s*)?\d{1,2}\s*\/\s*\d{1,3}(?:[.,]\d)?(\s*v?o[ds]\b)?)?/i);
+      if (vs) isi('Visus', visusRapi_(vs[0].replace(/\s+/g, ' ').trim(), baris, i), b);
     }
+    if (/cigarettes?\s*\(\s*per\s*day\s*\)\s*[1-9]/.test(t)) isi('Merokok', 'Ya', b);
     if (/(merokok|perokok|smok)/.test(t)) {
       s = sesudah(i, /(riwayat )?(merokok|perokok|smoking|smoker|smoke)/i).toLowerCase();
       if (/(non[- ]?smok|tidak merokok|bukan perokok|never smok|\bnever\b|ex[- ]?smoker|mantan perokok)/.test(t)) isi('Merokok', 'Tidak', b);
@@ -2507,16 +2513,27 @@ function uraiHasilMcu_(teks) {
     [['Audiometri', /(audiometri|audiometry|audiogram)/], ['Spirometri', /(spirometri|spirometry)/], ['XRay', /(rontgen|ro?ntgen|x\s*-?\s*ray|thorax|toraks)/],
       ['LabUrin', /(urin(alisa|alysis|e)?\b(?! ?drug)|urinalisis)/], ['LabDarah', /(darah rutin|darah lengkap|hematologi|ha?ematology|complete blood|\bcbc\b)/]].forEach(function (p) {
       if (!p[1].test(t)) return;
-      var h = hasilNormal_(sisaBaris(i, p[1])), asal = b;
-      for (var j = 1; h === null && !kepalaTabel(i) && j <= 3 && baris[i + j]; j++) { if (/\d|mg\/|u\/l|%/i.test(baris[i + j])) continue; h = hasilNormal_(baris[i + j]); asal = b + ' → ' + baris[i + j]; }
+      var sisa = sisaBaris(i, p[1]), h = hasilPenunjang_(p[0], sisa, b), asal = b;
+      /* baris yang sudah punya isi sendiri ("Hematologi : LED 25") tidak meminjam hasil dari baris di bawahnya */
+      var polos = !/[a-z0-9]{3}/i.test(sisa.replace(RE_LABEL_PENUNJANG_G_, ' '));
+      /* judul berjajar yang dipecah OCR: "Spirometry ⏎ Audiometry ⏎ hasil 1 ⏎ hasil 2" → judul kedua memakai hasil kedua */
+      var lompat = i > 0 && polos && RE_JUDUL_PENUNJANG_.test(baris[i]) && RE_JUDUL_PENUNJANG_.test(baris[i - 1]) ? 1 : 0;
+      for (var j = 1; h === null && polos && !kepalaTabel(i) && j <= 3 + lompat && baris[i + j]; j++) {
+        var bj = baris[i + j];
+        if (/\d|mg\/|u\/l|%/i.test(bj)) continue;
+        if (/:\s*[a-z]/i.test(bj) && new RegExp(RE_LABEL_PENUNJANG_G_.source, 'i').test(bj)) break;
+        h = hasilPenunjang_(p[0], bj, b); asal = b + ' → ' + bj;
+        if (h !== null && lompat) { lompat = 0; h = null; }
+      }
       isi(p[0], h, asal);
     });
     if (/(mantoux|tuberkulin|tuberculin)/.test(t)) { s = kepalaTabel(i) ? '' : sesudah(i, /(mantoux( test)?|tuberkulin|tuberculin)/i).toLowerCase(); if (/negatif|negative/.test(s)) isi('MantouxTest', 'Negatif', b); else if (/positif|positive/.test(s)) isi('MantouxTest', 'Positif', b); }
     if (/(logam berat|timbal|\bpb\b|kromium|\bcr\b|heavy metal)/.test(t)) { s = sesudah(i, /(logam berat|heavy metal)/i).toLowerCase(); if (/abnormal|tinggi|meningkat/.test(s)) isi('LogamBerat', 'Abnormal', b); else if (/normal|batas/.test(s)) isi('LogamBerat', 'Dalam Batas Normal', b); }
     /* Kelompok/paket MCU (mis. "MCU GROUP : B") */
+    if (grupMcu === '' && !/blood|darah|hearing|blindness/i.test(b) && !/blood$/i.test(baris[i - 1] || '') && (m0 = b.match(/\b(?:GROUP|Group|group)\s*:?\s*([A-D])\b(?!\s*[(+\-])/))) grupMcu = m0[1];
     if (grupMcu === '' && (m0 = b.match(/(?:mcu\s*group|kelompok\s*mcu|paket\s*mcu|tipe\s*mcu)\s*:?\s*([a-z])\b/i))) grupMcu = m0[1].toUpperCase();
     /* Tanggal pemeriksaan */
-    if (!/lahir|birth|\bdob\b/.test(t) && /(tanggal|tgl|date)\s*(pemeriksaan|periksa|mcu|of exam|examination|kunjungan)?/.test(t) && nilai.TglMCU === undefined) { var tg = tglOcr_(b) || tglOcr_(baris[i + 1] || ''); if (tg) isi('TglMCU', tg, b); }
+    if (!/lahir|birth|\bdob\b|employment|hired|mulai bekerja|\bcal\.? ?date/.test(t) && /(tanggal|tgl|date)\s*(pemeriksaan|periksa|mcu|of exam|examination|kunjungan)?/.test(t) && nilai.TglMCU === undefined) { var tg = tglOcr_(b) || tglOcr_(baris[i + 1] || ''); if (tg) isi('TglMCU', tg, b); }
   });
 
   /* Tabel lab yang dipecah per kolom oleh OCR (label dulu, nilainya beberapa baris kemudian):
@@ -2534,10 +2551,13 @@ function uraiHasilMcu_(teks) {
   var antre = [], labTerakhir = -99, sepi = 0;   /* sepi: baris berturut-turut tanpa label & tanpa nilai */
   baris.forEach(function (b, i) {
     if (/urine drug|narkoba/i.test(b)) { antre = []; return; }
-    var m, re = new RegExp(RE_LAB.source, 'gi'), ada = false;
+    b = b.replace(/\([^)]*\)/g, ' ').replace(/[<>≤≥]\s*=?\s*\d+(?:[.,]\d+)?\s*(?:mg\/d[li]|u\/l|mmol\/l)?/gi, ' ');   // rentang rujukan bersatuan "( < 150mg/dl )" bukan hasil
+    var m, re = new RegExp(RE_LAB.source, 'gi'), ada = false, sebaris = 0;   /* sebaris: label di baris ini yang belum mendapat nilai */
     while ((m = re.exec(b))) {
       ada = true;
-      if (m[1]) { if (i - labTerakhir > 12 || sepi >= 3) antre = []; labTerakhir = i; sepi = 0; antre.push({ lbl: m[1], baris: b }); continue; }
+      if (m[1]) { if (i - labTerakhir > 12 || sepi >= 3) antre = []; labTerakhir = i; sepi = 0; antre.push({ lbl: m[1], baris: b }); sebaris++; continue; }
+      if (sebaris === 1) antre = antre.slice(-1);   /* "LDL 85 mg/dL" satu baris: pasti pasangannya; sisa antrean lama (satuannya gagal terbaca) dibuang */
+      sebaris = 0;
       var lab = antre.shift(); if (!lab) continue;
       var k = KOLOM_LAB(lab.lbl); if (!k || !m[2] || m[2] === '-') continue;
       var v = +m[2].replace(',', '.'), rg = { GulaDarah: [30, 600], LDL: [20, 400], TotalKolesterol: [50, 600] }[k[0]];
@@ -2548,13 +2568,39 @@ function uraiHasilMcu_(teks) {
 
   var gol = golDarahOcr_(baris); if (gol) isi('GolDarah', gol.nilai, gol.asal);
 
-  /* ECG: temuan abnormal yang umum → Keterangan rujukan (ECG tidak punya kolom sendiri) */
-  var mEcg = baris.join('\n').match(/(right bundle branch block|left bundle branch block|incomplete (?:right|left) bundle branch block|\b[rl]bbb\b|sinus (?:tachycardia|bradycardia|arrhythmia|aritmia)|atrial fibrillation|\bav block\b|st (?:depression|elevation)|t (?:wave )?inversion|left ventricular hypertrophy|\blvh\b|old (?:myocardial )?infarct|iskemi[ak]?|ischemi[ac]?)/i);
-  if (mEcg) {
-    var ket = 'ECG: ' + mEcg[1].replace(/\b\w/g, function (c) { return c.toUpperCase(); });
-    if (/cardiolog|kardiolog|sp\.?\s*jp/i.test(baris.join(' '))) ket += ' → follow up ke dokter jantung (Sp.JP)';
-    isi('KeteranganRujukan', ket, mEcg[0], 2);
+  /* Rontgen: kesan kelainan paru/jantung mengalahkan "Normal" dari kolom sebelahnya */
+  baris.forEach(function (b) { if (RE_PARU_.test(tanpaSangkalan_(b))) isi('XRay', 'Abnormal', b, 3); });
+
+  /* Ringkasan "Laboratory : Dalam Batas Normal" berlaku untuk lab darah & urin, kecuali ada hasil yang ditandai HIGH/LOW */
+  var perhatian = tandaLab_(baris);
+  baris.forEach(function (b, i) {
+    if (!perhatian.length && /^\W*(laboratory|laboratorium)\W*$/i.test(b) && baris[i + 1] && hasilNormal_(baris[i + 1]) === 'Normal' && !new RegExp(RE_LABEL_PENUNJANG_G_.source, 'i').test(baris[i + 1])) { isi('LabDarah', 'Normal', b + ' → ' + baris[i + 1]); isi('LabUrin', 'Normal', b + ' → ' + baris[i + 1]); }
+    if (perhatian.length && /h[ae]*matologi\w*\s*:\s*\S.*\d/i.test(b) && hasilNormal_(b) !== 'Normal') isi('LabDarah', 'Abnormal', b);
+  });
+
+  fisikOcr_(baris, isi);
+  if (nilai.Visus === undefined) { var vj = visusJauh_(baris); if (vj) isi('Visus', vj.nilai, vj.asal); }
+
+  /* Keterangan rujukan: temuan ECG (tidak punya kolom sendiri), hasil treadmill, dan anjuran konsul dokter */
+  var ket = [], asalKet = '', semuaKet = baris.join('\n');
+  var RE_ECG = /(right bundle branch block|left bundle branch block|incomplete (?:right|left) bundle branch block|\b[rl]bbb\b|sinus (?:tachycardia|bradycardia|arrhythmia|aritmia)|atrial fibrillation|\bav block\b|st (?:depression|elevation)|t (?:wave )?inversion|left ventricular hypertrophy|\blvh\b|(?:left|right) axis deviation|old (?:myocardial )?infarct|iskemi[ak]?|ischemi[ac]?)/i;
+  for (var e = 0; e < baris.length && !ket.length; e++) {
+    if (/negati[fv]e?|tidak ada|no evidence|\brespon/i.test(baris[e])) continue;                     // "Respon Iskemik : Negatif" bukan temuan
+    var mEcg = RE_ECG.exec(baris[e]), sumbu = mEcg ? null : /(?:ekg|ecg|elektrokardio\w*|electrocardio\w*|sinus)\b.*\b([LR])AD\b/i.exec(baris[e]);
+    if (!mEcg && !sumbu) continue;
+    var k0 = 'ECG: ' + (sumbu ? (sumbu[1].toUpperCase() === 'L' ? 'Left' : 'Right') + ' Axis Deviation' : mEcg[1].replace(/\b\w/g, function (c) { return c.toUpperCase(); }));
+    if (/(?:follow ?-?up|konsul|rujuk|refer)[^\n]*(?:cardiolog|kardiolog|jantung|sp\.?\s*jp)/i.test(semuaKet)) k0 += ' → follow up ke dokter jantung (Sp.JP)';
+    ket.push(k0); asalKet = baris[e];
   }
+  var mTm = /treadmill?\b[^\n]{0,20}respon\w*\s*isk[ae]mi\w*\s*:?\s*(negatif|positif)/i.exec(semuaKet);
+  if (mTm) { ket.push('Treadmill: respon iskemik ' + mTm[1].toLowerCase()); asalKet = asalKet || mTm[0]; }
+  baris.forEach(function (b) {
+    var mk = /\b((?:konsul\w*|rujuk)\s+(?:ke\s+)?(?:dr|dokter|sp|spesialis|poli)\b.*)$/i.exec(b); if (!mk) return;
+    var kk = mk[1].replace(/[\s.|]+$/, '').slice(0, 160);
+    if (/jantung|sp\.?\s*jp/i.test(kk) && /Sp\.JP/.test(ket.join())) return;
+    if (!ket.some(function (x) { return x.toLowerCase().replace(/[^a-z]/g, '') === kk.toLowerCase().replace(/[^a-z]/g, ''); })) { ket.push(kk); asalKet = asalKet || b; }
+  });
+  if (ket.length) isi('KeteranganRujukan', ket.join('; '), asalKet, 2);
 
   /* Logam berat (laporan PbCr): Pb darah µg/dL & Kromium urin µg/L → isi kadar + LogamBerat */
   var semua = baris.join('\n'), ang = function (s) { return +String(s).replace(',', '.'); };
@@ -2568,26 +2614,108 @@ function uraiHasilMcu_(teks) {
     isi('LogamBerat', abn ? 'Abnormal' : 'Dalam Batas Normal', 'Pb ' + (nilai.KadarPb !== undefined ? nilai.KadarPb : '-') + ' · Cr ' + (nilai.KadarCr !== undefined ? nilai.KadarCr : '-'), 3);
   }
 
-  if (grupMcu) isi('TipeMCU', grupMcu === 'B' && (nilai.KadarPb !== undefined || nilai.KadarCr !== undefined) ? 'B, Logam PbCr' : grupMcu, 'MCU GROUP : ' + grupMcu, 2);
+  if (grupMcu) isi('TipeMCU', grupMcu === 'B' && (nilai.KadarPb !== undefined || nilai.KadarCr !== undefined) ? 'B, Logam PbCr' : grupMcu === 'B' && (mTm || /pemeriksaan tmt\b/i.test(semuaKet)) ? 'B, Treadmill Test' : grupMcu, 'MCU GROUP : ' + grupMcu, 2);
 
   /* BMI dari tinggi & berat bila tidak tertulis */
   if (nilai.BMI === undefined) {
     var tb = null, bb = null, asal = [];
     baris.forEach(function (b, i) {
       var t = b.toLowerCase();
+      if (/height|tinggi/.test(t) && /weight|berat/.test(t) && !/\d/.test(t.replace(/\([^)]*\)/g, '').replace(/^\D*\d\D*(?=height|tinggi)/, ''))) return;   // judul tabel: angka di bawahnya milik kolom lain
       if (tb === null && /(tinggi badan|\btb\b|height)/.test(t)) { tb = dalamRentang(angka(sesudah(i, /(tinggi badan|\btb\b|height)/i)), 120, 220); if (tb) asal.push(b); }
       if (bb === null && /(berat badan|\bbb\b|weight)/.test(t)) { bb = dalamRentang(angka(sesudah(i, /(berat badan|\bbb\b|weight)/i)), 30, 250); if (bb) asal.push(b); }
     });
-    if (tb && bb) isi('BMI', Math.round(bb / Math.pow(tb / 100, 2) * 10) / 10, asal.join(' · ') + ' (dihitung dari TB & BB)');
+    if (tb && bb && dalamRentang(bb / Math.pow(tb / 100, 2), 12, 60) !== null) isi('BMI', Math.round(bb / Math.pow(tb / 100, 2) * 10) / 10, asal.join(' · ') + ' (dihitung dari TB & BB)');
   }
   /* Tanggal: cadangan = tanggal pertama yang wajar di dokumen */
-  if (nilai.TglMCU === undefined) for (var j = 0; j < baris.length; j++) { var tj = tglOcr_(baris[j]); if (tj && tj > '2000-01-01' && tj <= hariIniStr_()) { isi('TglMCU', tj, baris[j] + ' (tanggal pertama di dokumen)'); break; } }
+  var idn = identitasOcr_(baris);
+  if (nilai.TglMCU === undefined) for (var j = 0; j < baris.length; j++) { var tj = tglOcr_(baris[j]); if (tj && tj !== idn.lahir && !/lahir|birth/i.test(baris[j]) && tj > '2000-01-01' && tj <= hariIniStr_()) { isi('TglMCU', tj, baris[j] + ' (tanggal pertama di dokumen)'); break; } }
   if (nilai.TglMCU && nilai.TglMCU > hariIniStr_()) { delete nilai.TglMCU; delete sumber.TglMCU; }
   /* Klinik / RS dari kop */
-  var kop = baris.slice(0, 8).filter(function (b) { return /^(rs|rsu|rsud|rumah sakit|klinik|clinic|laboratorium|lab\.?|prodia|kimia farma)\b/i.test(b); })[0];
-  if (kop) isi('TempatMCU', kop.replace(/^rumah sakit/i, 'RS').replace(/\s+(file\s*no|no\.?\s*file|no\.?\s*rm|tanggal|tgl|date)\b.*$/i, '').replace(/[\s:.,-]+$/, '').slice(0, 80), kop);
+  var tempat = tempatOcr_(baris); if (tempat) isi('TempatMCU', tempat.nilai, tempat.asal);
 
-  return { nilai: nilai, sumber: sumber, jumlah: Object.keys(nilai).length, identitas: identitasOcr_(baris), dassKlinik: dassKlinikOcr_(baris) };
+  return { nilai: nilai, sumber: sumber, jumlah: Object.keys(nilai).length, identitas: idn, dassKlinik: dassKlinikOcr_(baris), perhatian: perhatian };
+}
+
+/* ---------- pembantu format antar klinik ---------- */
+var RE_LABEL_PENUNJANG_G_ = /(audiometr\w*|audiogram|spirometr\w*|(?:foto\s*)?r[oö]e?ntgen|chest|x\s*-?\s*ray|thorax|toraks|\becg\b|\bekg\b|elektrokardio\w*|electrocardio\w*|analisa urine?|urinalis\w*|h[ae]*matolog\w*|serologi|treadmill?|laborator\w*)/gi;
+var RE_JUDUL_PENUNJANG_ = /^\W*(?:audiometr\w*|spirometr\w*|(?:chest\s*)?x\s*-?\s*ray|(?:foto\s*)?(?:thorax|rontgen)|ecg|ekg)\W*$/i;
+/* kelainan khas foto toraks (sesudah kalimat sangkalan dibuang) */
+var RE_PARU_ = /(\bsusp\w*\.?\s*(?:kp|tb)\b|\b(?:kp|tb)\s*(?:paru\s*)?dup?le[kx]|bercak[^.]{0,30}(?:paru|inf)|\binf[il]+t?rat\b|k?[ck]ardiomegal[iy]|efusi pleura|pleural effusion|(?:kesan|kesimpulan|impression)\s*:.*(?:\btb\b|\bkp\b|tuberkul|tubercul|bronk\w*|bronch\w*|pneumoni))/i;
+
+function tanpaSangkalan_(s) { return String(s || '').replace(/\b(?:tidak|tak|tdk|no|without|tanpa)\s+(?:tampak|ada|ditemukan|terdapat|terlihat|evidence|sign)[^.;]*/gi, ' normal '); }
+
+/* Hasil satu pemeriksaan. Bila barisnya memuat dua pemeriksaan berjajar ("Spirometry Audiometry" → "Restriksi Normal"),
+ * kata kelainan dicocokkan ke pemeriksaan yang khas; bila tidak jelas milik siapa → dikosongkan. */
+function hasilPenunjang_(kol, s, label) {
+  var h = hasilNormal_(s); if (h !== 'Abnormal') return h;
+  var khas = { XRay: RE_PARU_, Spirometri: /restri[ck]|obstru[ck]/i, Audiometri: /dengar|hearing loss|deaf|tuli|telinga|nihl/i };
+  var jml = {}; (String(label).match(RE_LABEL_PENUNJANG_G_) || []).forEach(function (x) { jml[/audio/i.test(x) ? 'a' : /spiro/i.test(x) ? 's' : /ecg|ekg|kardio/i.test(x) ? 'e' : 'x'] = 1; });
+  if (Object.keys(jml).length < 2 || (khas[kol] && khas[kol].test(s))) return h;
+  var lain = Object.keys(khas).some(function (k) { return k !== kol && khas[k].test(s); });
+  return lain && /(^|[^b])normal/i.test(s) ? 'Normal' : null;
+}
+
+/* Tabel fisik berjajar: Blood Pressure | Pulse | Height | Weight | Index Body Mass → satu deret angka. BMI dicek terhadap TB & BB. */
+function fisikOcr_(baris, isi) {
+  var t = baris.join(' '), n = function (x) { return +String(x).replace(',', '.'); };
+  var m = /(?:index body mass|body mass index|\bbmi\b|\bimt\b)[^0-9]{0,60}(\d{2,3})\s*\/\s*(\d{2,3})\D{1,15}(\d{2,3})\D{1,12}(1\d{2})(?:[.,]\d+)?\D{1,10}(\d{2,3}(?:[.,]\d+)?)\D{1,10}(\d{2}(?:[.,]\d+)?)/i.exec(t);
+  if (!m || +m[1] < 60 || +m[1] > 250 || +m[2] < 30 || +m[2] >= +m[1]) return;
+  if (Math.abs(n(m[5]) / Math.pow(+m[4] / 100, 2) - n(m[6])) > 1) return;
+  isi('Sistolik', +m[1], m[0]); isi('Diastolik', +m[2], m[0]); isi('BMI', n(m[6]), m[0]);
+}
+
+/* "6/19 6/19 Tanpa Kacamata" + baris "6/6 6/6 Dengan Kacamata" → "VOD 6/19 VOS 6/19 (kacamata 6/6 6/6)" */
+function visusRapi_(v, baris, i) {
+  var p = v.match(/\d{1,2}\s*\/\s*\d{1,3}(?:[.,]\d)?/g) || [];
+  if (/v?o[ds]/i.test(v) || p.length !== 2) return v;
+  if (/righ[^a-z]*t?\W*left|kanan\W*kiri/i.test(baris.slice(Math.max(0, i - 3), i + 1).join(' '))) v = 'VOD ' + p[0] + ' VOS ' + p[1];
+  for (var j = i; j <= i + 2 && j < baris.length; j++) {
+    var k = /(\d{1,2}\/\d{1,3})\W+(\d{1,2}\/\d{1,3})\W*(?:dengan kaca ?mata|with glasses)/i.exec(baris[j]);
+    if (k) return v + ' (kacamata ' + k[1] + ' ' + k[2] + ')';
+  }
+  return v;
+}
+/* Tabel "Vision | Left | Right … Distant 6/6 6/6": urutan kiri/kanan dibaca dari judul kolomnya. */
+function visusJauh_(baris) {
+  for (var i = 0; i < baris.length; i++) {
+    if (!/^\W*distant\b/i.test(baris[i])) continue;
+    var v = /distant\W*(\d{1,2}\/\d{1,3})\W+(\d{1,2}\/\d{1,3})/i.exec(baris.slice(i, i + 4).join(' ')); if (!v) continue;
+    var kepala = baris.slice(Math.max(0, i - 14), i).join(' '), u = kepala.toLowerCase().lastIndexOf('unaided'), sisi = u < 0 ? [] : (kepala.slice(u).match(/\b(left|right)\b/gi) || []);
+    if (sisi.length < 2 || sisi[0].toLowerCase() === sisi[1].toLowerCase()) return { nilai: v[1] + ' ' + v[2], asal: baris[i] };
+    var kananDulu = /right/i.test(sisi[0]);
+    return { nilai: 'VOD ' + v[kananDulu ? 1 : 2] + ' VOS ' + v[kananDulu ? 2 : 1], asal: baris[i] };
+  }
+  return null;
+}
+
+/* Nilai yang ditandai HIGH/LOW oleh lab → ditampilkan sebagai peringatan, tidak disimpan. */
+function tandaLab_(baris) {
+  var out = [], ada = {};
+  baris.forEach(function (b) {
+    var re = /([A-Za-z][A-Za-z.%#]*(?: [A-Za-z.%#]+){0,3})\s*(?:\([^)]*\)\s*)?(\d+(?:[.,]\d+)?)\s((?:(?!normal|high|low)[^\n]){0,40}?)[|}\]\s]\s*(high|low)\b/gi, m;
+    while ((m = re.exec(b))) {
+      var nm = m[1].replace(/^(?:normal|v)\s+/i, '').trim(), kunci = nm.toLowerCase(); if (ada[kunci] || /\b(is|yes|no)\b/i.test(nm)) continue; ada[kunci] = 1;
+      out.push(nm + ' ' + m[2] + ' (' + (/high/i.test(m[4]) ? 'tinggi' : 'rendah') + ')');
+    }
+  });
+  return out.slice(0, 12);
+}
+
+/* Nama klinik/RS: dari kop halaman pertama; kop bergambar yang gagal terbaca → nama RS yang paling sering muncul di dokumen. */
+function tempatOcr_(baris) {
+  var rapi = function (s) { return s.replace(/^rumah sakit(?: umum)?/i, 'RS').replace(/\s+(file\s*no|no\.?\s*file|no\.?\s*rm|tanggal|tgl|date)\b.*$/i, '').replace(/(?:\s+(?:mcu|\d+))+$/i, '').replace(/[\s:.,-]+$/, '').slice(0, 80); };
+  for (var i = 0; i < Math.min(8, baris.length); i++) {
+    var b = baris[i]; if (!/^(rs|rsu|rsud|rumah sakit|klinik|clinic|laboratorium|lab\.?|prodia|kimia farma)\b/i.test(b)) continue;
+    if (/^(rumah sakit|rs)( umum)?\W*$/i.test(b)) {                      // "RUMAH SAKIT UMUM ⏎ “MELOY”"
+      var nm = /([A-Z][A-Z ]{2,40})\W*$/.exec(baris[i + 1] || ''); if (!nm) continue;
+      return { nilai: 'RS ' + nm[1].trim(), asal: b + ' → ' + baris[i + 1] };
+    }
+    return { nilai: rapi(b), asal: b };
+  }
+  var hit = {}, pilih = null;
+  baris.forEach(function (b) { var m = /\b(?:RS|RSU|RSUD|RUMAH SAKIT|KLINIK)\.? [A-Z]{3,}(?: [A-Z]{3,}){0,5}\b/.exec(b); if (!m) return; var k = rapi(m[0]); hit[k] = (hit[k] || 0) + 1; if (!pilih || hit[k] > hit[pilih]) pilih = k; });
+  return pilih ? { nilai: pilih, asal: pilih } : null;
 }
 
 /* Golongan darah: "Golongan Darah : O Rh +", "Blood Group: AB", "Gol. Darah / Rhesus : B / Positif".
@@ -2612,9 +2740,11 @@ function golDarahOcr_(baris) {
     }
     hasil = { nilai: u.huruf + u.rh, asal: asal }; break;
   }
+  /* judul tabel dua baris: "… Vertigo Blood" ⏎ "… Hearing Group" */
+  if (!ada) ada = /\bblood\W*\n(?:[^\n]*\W)?group\b/i.test(baris.join('\n'));
   if (!ada || (hasil && /[+-]$/.test(hasil.nilai))) return hasil;
   var ketemu = {}, asalT = '';
-  baris.forEach(function (b) { var re = /(?:^|[\s|])(AB|A|B|O|0)\s?\+(?=$|[\s|])/g, m; while ((m = re.exec(b))) { ketemu[m[1].replace('0', 'O') + '+'] = 1; asalT = b; } });
+  baris.forEach(function (b) { if (/hepatitis|vitamin|influen/i.test(b)) return; var re = /(?:^|[\s|])(AB|A|B|O|0)\s?(?:\+|\(\s?\+\s?\))(?=$|[\s|])/g, m; while ((m = re.exec(b))) { ketemu[m[1].replace('0', 'O') + '+'] = 1; asalT = b; } });
   var k = Object.keys(ketemu);
   if (k.length !== 1 || (hasil && k[0] !== hasil.nilai + '+')) return hasil;
   return { nilai: k[0], asal: asalT };
@@ -2623,13 +2753,20 @@ function golDarahOcr_(baris) {
 /* Skor DASS-21 yang ditulis klinik di lembar kesimpulan ("Score Depression 2 (Normal)") — pembanding hasil baca lingkaran. */
 function dassKlinikOcr_(baris) {
   var t = baris.join(' '), amb = function (re) { var m = re.exec(t); return m && +m[1] <= 42 ? +m[1] : null; };
+  /* "DASS 21: D 0 (Normal) A 0 (Normal) S 0 (Normal)" · "DASS-21 Scoring (Depresi : 0, Anxiety : 0, Stress : 0)" */
+  var re = /dass\s*-?\s*21/gi, md;
+  while ((md = re.exec(t))) {
+    var j = t.slice(md.index + md[0].length, md.index + 320), sk = function (kata, h) { var m = new RegExp('(?:' + kata + ')\\s*[:=]?\\s*(\\d{1,2}|O)l?\\b', 'i').exec(j) || new RegExp('(?:^|[^A-Za-z])' + h + '\\s*[:=]?\\s*(\\d{1,2}|O)\\s*\\(').exec(j); return m ? (/o/i.test(m[1]) ? 0 : +m[1] <= 42 ? +m[1] : null) : null; };
+    var d = { Depresi: sk('depress?i\\w*', 'D'), Kecemasan: sk('anxiet\\w*|kecemasan|cemas', 'A'), Stres: sk('stress?', 'S') };
+    if (d.Depresi !== null && d.Kecemasan !== null && d.Stres !== null) return d;
+  }
   var r = { Depresi: amb(/scores?\s*:?\s*depress?i\w*\s*[:=]?\s*(\d{1,2})\b/i), Kecemasan: amb(/scores?\s*:?\s*anxiet\w*\s*[:=]?\s*(\d{1,2})\b/i), Stres: amb(/scores?\s*:?\s*stress?\s*[:=]?\s*(\d{1,2})\b/i) };
   return r.Depresi === null && r.Kecemasan === null && r.Stres === null ? null : r;
 }
 
 function hasilNormal_(s) {
-  s = String(s || '').toLowerCase();
-  if (/(abnormal|tidak normal|kelainan|gangguan|penurunan|tuli|restriksi|obstruksi|infiltrat|kardiomegali|bronkitis|tb paru|positif|\+)/.test(s)) return 'Abnormal';
+  s = tanpaSangkalan_(s).toLowerCase();
+  if (/(abnormal|tidak normal|kelainan|\bsusp|bercak|hearing loss|\bdeaf|restrict|obstruct|efusi|effusion|gangguan|penurunan|tuli|restriksi|obstruksi|infiltrat|[ck]ardiomegal|bronkitis|tb paru|positif|\+)/.test(s)) return 'Abnormal';
   if (/(normal|dalam batas|dbn|\bwnl\b|tidak tampak kelainan|tak tampak kelainan|negatif|cor dan pulmo)/.test(s)) return 'Normal';
   return null;
 }
@@ -2642,6 +2779,8 @@ function tglOcr_(s, lahir) {               // lahir=true: izinkan tahun 1930–2
   if (m) return tglValid_(+m[1], +m[2], +m[3], minY);
   m = s.match(/\b(\d{1,2})\s*[\-\s]\s*([A-Za-z]{3,9})\.?\s*[\-\s]\s*(\d{4})\b/);
   if (m && BULAN_OCR_[m[2].toLowerCase()]) return tglValid_(+m[3], BULAN_OCR_[m[2].toLowerCase()], +m[1], minY);
+  m = s.match(/\b([A-Za-z]{3,9})\.?\s+(\d{1,2})\s*,\s*(\d{4})\b/);                                   // "June 18, 2026"
+  if (m && BULAN_OCR_[m[1].toLowerCase()]) return tglValid_(+m[3], BULAN_OCR_[m[1].toLowerCase()], +m[2], minY);
   return null;
 }
 function tglValid_(y, mo, d, minY) {
@@ -2657,10 +2796,10 @@ function tglValid_(y, mo, d, minY) {
 function identitasOcr_(baris) {
   var noid = '', nama = '', lahir = '';
   var RE_LAHIR = /(tanggal lahir|tgl\.? ?lahir|date of birth|birth ?date|\bdob\b)/i;
-  var RE_ID = /(badge number|badge no|no\.? ?badge|file ?\/ ?badge number|id karyawan|no\.? ?id(?: karyawan)?|\bnik\b|employee id|nomor induk)/i;
+  var RE_ID = /(badge number|badge no|no\.? ?badge|file ?\/ ?badge number|id karyawan|no\.? ?id(?: karyawan)?|\bnik\b|\bnpk\b(?:\s*\/\s*badge ?number)?|employee id|nomor induk)/i;
   var RE_NAMA = /^(?:[a-z]\s+)?(name|nama(?: karyawan| pasien| lengkap)?|patient name)\b/i;
-  var ambilId = function (s) { var m = String(s).replace(/^[\s:.\-]+/, '').match(/^([A-Za-z]{0,3}\s?-?\s?\d{3,10})\b/); return m ? m[1].replace(/\s+/g, ' ').trim() : ''; };
-  var bersihNama = function (s) { return String(s).replace(/^[\s:.\-]+/, '').replace(/^(tn|ny|nn|mr|mrs|ms|sdr|sdri|bpk|ibu)\.?\s+/i, '').replace(/\s{2,}.*$/, '').replace(/\s+(badge|file|job|no\.?|nik|age|umur)\b.*$/i, '').trim(); };
+  var ambilId = function (s) { var m = String(s).replace(/^[\s:.\-]+/, '').match(/^([A-Za-z]{0,3}[\s.]{0,2}-?\s?\d{3,10})\b/); return m ? m[1].replace(/\./g, ' ').replace(/\s+/g, ' ').trim() : ''; };
+  var bersihNama = function (s) { return String(s).replace(/^[\s:.\/\-]+/, '').replace(/^name\b[\s:.]*/i, '').replace(/^(tn|ny|nn|mr|mrs|ms|sdr|sdri|bpk|ibu)\.?\s+/i, '').replace(/\s{2,}.*$/, '').replace(/\s+(badge|file|job|no\.?|nik|age|umur|occupation|company|laki-laki|perempuan|pria|wanita)\b.*$/i, '').trim(); };
   for (var i = 0; i < baris.length && (!noid || !nama || !lahir); i++) {
     var b = baris[i], m;
     if (!lahir && (m = RE_LAHIR.exec(b))) { lahir = tglOcr_(b.slice(m.index + m[0].length), true) || tglOcr_(baris[i + 1] || '', true); }

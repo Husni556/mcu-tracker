@@ -141,6 +141,7 @@ var DASS = (function () {
       }
       sel.push(brs);
     }
+    if (isi < 40) return bacaCentang(b, W, k, r, lokal, sel);     /* formulir dengan kotak kosong: hanya sel yang dicentang yang bertinta */
     if (isi < 76) return null;                                   /* bukan formulir DASS-21: hampir semua dari 84 sel harus berisi angka */
     /* tinta angka cetak per kolom (persentil 25 = sel yang tidak ditandai) */
     var dasar = [0, 1, 2, 3].map(function (c) { return sel.map(function (s) { return s[c]; }).sort(function (a, b) { return a - b; })[5]; }), md = median(dasar);
@@ -157,6 +158,31 @@ var DASS = (function () {
     if (jawaban.filter(function (j) { return j === null; }).length > 14) return { jawaban: jawaban.map(function () { return null; }), ragu: jawaban.map(function (x, i) { return i + 1; }), kosong: true };
     return { jawaban: jawaban, ragu: ragu, rinci: lebih };
   }
+  /* Formulir yang kotak jawabannya kosong (jawaban ditandai centang/silang, angka 0–3 hanya di judul). */
+  function bacaCentang(b, W, k, r, lokal, sel) {
+    var ragu = [], jawaban, rata = median(sel.slice(1).map(function (s) { return Math.max.apply(0, s); }));
+    if (rata < 25) return null;
+    if (sel[0].filter(function (n) { return n > 0.25 * rata; }).length >= 3) {
+      /* judul "0 1 2 3" menyatu dengan butir 1 (garis pembatasnya tidak terbaca): pakai bagian di bawah angka judul saja */
+      var akhir = [0, 1, 2, 3].map(function (c) {
+        var x0 = Math.round(k[c] + 6), x1 = Math.round(k[c + 1] - 6), y0 = Math.round(lokal[0][c] + 6), y1 = Math.round(lokal[1][c] - 6), t = y0;
+        for (var y = y0; y < y0 + (y1 - y0) * 0.6; y++) { var n = 0; for (var x = x0; x < x1; x++) n += b[y * W + x]; if (n) t = y; }
+        return t;
+      }), mulai = median(akhir) + 3;
+      sel[0] = [0, 1, 2, 3].map(function (c) { var n = 0; for (var y = mulai; y < lokal[1][c] - 6; y++) for (var x = Math.round(k[c] + 6); x < Math.round(k[c + 1] - 6); x++) n += b[y * W + x]; return n; });
+      ragu.push(1);
+    }
+    jawaban = sel.map(function (s, i) {
+      var u = s.map(function (n, c) { return { c: c, n: n }; }).sort(function (p, q) { return q.n - p.n; });
+      if (u[0].n < 0.35 * rata) { if (ragu.indexOf(i + 1) < 0) ragu.push(i + 1); return null; }
+      if (u[1].n > 0.3 * u[0].n && ragu.indexOf(i + 1) < 0) ragu.push(i + 1);
+      return u[0].c;
+    });
+    /* hampir semua baris harus bertanda tunggal; tabel kosong lain (tanpa jawaban) tidak boleh dianggap DASS-21 */
+    if (jawaban.filter(function (j) { return j !== null; }).length < 18 || ragu.length > 5) return null;
+    return { jawaban: jawaban, ragu: ragu };
+  }
+
   /* g: Uint8Array abu-abu w×h → { jawaban:[21], ragu:[nomor butir] } atau null bila tabel DASS-21 tidak ditemukan.
      Halaman yang terputar 90/180/270° dicoba dengan menggeser urutan sudut tabel. */
   function bacaAbu(g, w, h) {
